@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Domain.Entities.Student;
 using System;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Students.Commands.CreateStudent
 {
-    public sealed class CreateStudentCommandHandler
+    public sealed class CreateStudentCommandHandler: IRequestHandler<CreateStudentCommand, Guid>
     {
         private IStudentRepository _studentRepository;
 

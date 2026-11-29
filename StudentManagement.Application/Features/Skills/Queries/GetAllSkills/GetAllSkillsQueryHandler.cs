@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Application.Features.Skills.Queries.GetSkillById;
 using System;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Skills.Queries.GetAllSkills
 {
-    public sealed class GetAllSkillsQueryHandler
+    public sealed class GetAllSkillsQueryHandler: IRequestHandler<GetAllSkillsQuery, List<SkillDetailsDto>>
     {
         private ISkillRepository _skillRepository;
 

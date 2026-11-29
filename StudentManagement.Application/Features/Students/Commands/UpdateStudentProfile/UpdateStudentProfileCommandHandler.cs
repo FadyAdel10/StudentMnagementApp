@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Domain.Entities.Student;
 using System;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Students.Commands.UpdateStudentProfile
 {
-    public sealed class UpdateStudentProfileCommandHandler
+    public sealed class UpdateStudentProfileCommandHandler: IRequestHandler<UpdateStudentProfileCommand>
     {
         private IStudentRepository _studentRepository;
 

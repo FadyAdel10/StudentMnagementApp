@@ -1,9 +1,14 @@
 {
-  "openapi": "3.0.4",
+  "openapi": "3.1.1",
   "info": {
-    "title": "StudentSkillManagement.Presentation",
-    "version": "1.0"
+    "title": "StudentSkillManagement.Presentation | v1",
+    "version": "1.0.0"
   },
+  "servers": [
+    {
+      "url": "http://localhost:5118"
+    }
+  ],
   "paths": {
     "/api/Auth/register": {
       "post": {
@@ -27,7 +32,8 @@
                 "$ref": "#/components/schemas/RegisterRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -58,7 +64,8 @@
                 "$ref": "#/components/schemas/LoginRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -123,7 +130,8 @@
                 "$ref": "#/components/schemas/CreateSkillRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -186,7 +194,8 @@
                 "$ref": "#/components/schemas/UpdateSkillRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -228,7 +237,8 @@
                 "$ref": "#/components/schemas/ChangeSkillStatusRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -259,7 +269,8 @@
                 "$ref": "#/components/schemas/CreateStudentRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -348,7 +359,8 @@
                 "$ref": "#/components/schemas/UpdateStudentProfileRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -390,7 +402,8 @@
                 "$ref": "#/components/schemas/ChangeStatusRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -432,7 +445,8 @@
                 "$ref": "#/components/schemas/AssignSkillToStudentRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -504,7 +518,8 @@
                 "$ref": "#/components/schemas/UpdateProficiencyRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -547,6 +562,10 @@
   "components": {
     "schemas": {
       "AssignSkillToStudentRequest": {
+        "required": [
+          "skillId",
+          "proficiency"
+        ],
         "type": "object",
         "properties": {
           "skillId": {
@@ -556,153 +575,158 @@
           "proficiency": {
             "$ref": "#/components/schemas/ProficiencyLevel"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ChangeSkillStatusRequest": {
+        "required": [
+          "isActive"
+        ],
         "type": "object",
         "properties": {
           "isActive": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ChangeStatusRequest": {
+        "required": [
+          "isActive"
+        ],
         "type": "object",
         "properties": {
           "isActive": {
             "type": "boolean"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "CreateSkillRequest": {
+        "required": [
+          "name",
+          "description"
+        ],
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
-        "additionalProperties": false
+        }
       },
       "CreateStudentRequest": {
+        "required": [
+          "firstName",
+          "lastName",
+          "email"
+        ],
         "type": "object",
         "properties": {
           "firstName": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "lastName": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "LoginRequest": {
+        "required": [
+          "email",
+          "password"
+        ],
         "type": "object",
         "properties": {
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "password": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "ProficiencyLevel": {
-        "enum": [
-          1,
-          2,
-          3,
-          4
-        ],
-        "type": "integer",
-        "format": "int32"
+        "type": "integer"
       },
       "RegisterRequest": {
+        "required": [
+          "firstName",
+          "lastName",
+          "email",
+          "password"
+        ],
         "type": "object",
         "properties": {
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "password": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateProficiencyRequest": {
+        "required": [
+          "proficiency"
+        ],
         "type": "object",
         "properties": {
           "proficiency": {
             "$ref": "#/components/schemas/ProficiencyLevel"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateSkillRequest": {
+        "required": [
+          "name",
+          "description"
+        ],
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateStudentProfileRequest": {
+        "required": [
+          "firstName",
+          "lastName",
+          "email"
+        ],
         "type": "object",
         "properties": {
           "firstName": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "lastName": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           }
-        },
-        "additionalProperties": false
-      }
-    },
-    "securitySchemes": {
-      "Bearer": {
-        "type": "http",
-        "description": "Enter your JWT token.",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
+        }
       }
     }
   },
-  "security": [
-    {
-      "Bearer": [ ]
-    }
-  ],
   "tags": [
     {
       "name": "Auth"

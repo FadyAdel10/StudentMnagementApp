@@ -11,7 +11,6 @@ namespace StudentSkillManagement.Infrastructure.Repositories
 {
     public sealed class RefreshTokenRepository : IRefreshTokenRepository
     {
-        // continue implementation from here
         private readonly ApplicationDbContext _context;
 
         public RefreshTokenRepository(ApplicationDbContext context)

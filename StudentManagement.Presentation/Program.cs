@@ -3,13 +3,17 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using StudentSkillManagement.Application;
 using StudentSkillManagement.Infrastructure;
+using StudentSkillManagement.Infrastructure.Identity;
+using StudentSkillManagement.Presentation.Middleware;
 using System.Security.Claims;
 
-// add row version update in database(add migration then update database)
+// adjust validations for rest of project
+// To be done: Add global exception middlieware
+// test and handle authorization in all cases(done)
 
 var builder = WebApplication.CreateBuilder(args);
 
-// To be done: Add global exception middlieware
+
 
 // Add services to the container.
 
@@ -86,6 +90,16 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var roleSeeder = scope.ServiceProvider
+        .GetRequiredService<RoleSeeder>();
+
+    await roleSeeder.SeedAsync();
+}
+
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

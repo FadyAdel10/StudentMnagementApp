@@ -1,11 +1,12 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Skills.Queries.GetSkillById
 {
-    public sealed class GetSkillByIdQueryHandler
+    public sealed class GetSkillByIdQueryHandler: IRequestHandler<GetSkillByIdQuery, SkillDetailsDto?>
     {
         private readonly ISkillRepository _skillRepository;
 

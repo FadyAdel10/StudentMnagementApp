@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using MediatR;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using StudentSkillManagement.Application.Features.Authentication.Commands.Login;
@@ -16,32 +17,24 @@ namespace StudentSkillManagement.Presentation.Controllers
     [ApiController]
     public class AuthController : ControllerBase
     {
-        private readonly RegisterCommandHandler _registerCommandHandler;
-        private readonly LoginCommandHandler _loginCommandHandler;
-        private readonly RefreshCommandHandler _refreshCommandHandler;
-        private readonly RevokeRefreshTokenCommandHandler _revokeRefreshTokenCommandHandler;
+        private readonly ISender _sender;
 
-        public AuthController(RegisterCommandHandler registerCommandHandler, LoginCommandHandler loginCommandHandler,
-            RefreshCommandHandler refreshCommandHandler, RevokeRefreshTokenCommandHandler revokeRefreshTokenCommandHandler)
+        public AuthController(ISender sender)
         {
-            _registerCommandHandler = registerCommandHandler;
-            _loginCommandHandler = loginCommandHandler;
-            _refreshCommandHandler = refreshCommandHandler;
-            _revokeRefreshTokenCommandHandler = revokeRefreshTokenCommandHandler;
+            _sender = sender;
         }
 
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] Contracts.Authentication.RegisterRequest request)
         {
-            var command = new RegisterCommand(request.Email, request.Password);
+            var command = new RegisterCommand(request.FirstName, request.LastName, request.Email, request.Password);
 
-            var result = await _registerCommandHandler.Handle(command);
+            var result = await _sender.Send(command);
 
             if (!result.Succeeded)
                 return BadRequest(new { result.Errors });
 
             var response = CreateAuthenticationResponse(result.Auth);
-
 
             return Ok(response);
         }
@@ -51,7 +44,7 @@ namespace StudentSkillManagement.Presentation.Controllers
         {
             var command = new LoginCommand(request.Email, request.Password);
 
-            var result = await _loginCommandHandler.Handle(command);
+            var result = await _sender.Send(command);
 
             if (result == null)
                 return Unauthorized(new
@@ -75,7 +68,7 @@ namespace StudentSkillManagement.Presentation.Controllers
 
             var command = new RefreshCommand(refreshToken);
 
-            var result = await _refreshCommandHandler.Handle(command, cancellationToken);
+            var result = await _sender.Send(command, cancellationToken);
 
             if (result == null)
                 return Unauthorized(new
@@ -99,14 +92,23 @@ namespace StudentSkillManagement.Presentation.Controllers
 
             var command = new RevokeRefreshTokenCommand(refreshToken);
 
-            var result = await _revokeRefreshTokenCommandHandler.Handle(command, cancellationToken);
+            var result = await _sender.Send(command, cancellationToken);
+
+            Response.Cookies.Delete(RefreshTokenCookieSettings.CookieName,
+            new CookieOptions
+            {
+                Path = "/api/Auth",
+                Secure = false,
+                SameSite = SameSiteMode.Lax,
+                HttpOnly = true
+            });
 
             if (!result)
                 return Unauthorized(new
                 {
                     message = "Error in revoke refresh token"
                 });
-            Response.Cookies.Delete(RefreshTokenCookieSettings.CookieName);
+            
 
             return NoContent();
         }

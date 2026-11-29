@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Domain.Entities.StudentSkill;
 using System;
 using System.Collections.Generic;
@@ -7,7 +8,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.AssignSkillToStudent
 {
-    public sealed class AssignSkillToStudentCommandHandler
+    public sealed class AssignSkillToStudentCommandHandler: IRequestHandler<AssignSkillToStudentCommand>
     {
         private IStudentRepository _studentRepository;
         private ISkillRepository _skillRepository;

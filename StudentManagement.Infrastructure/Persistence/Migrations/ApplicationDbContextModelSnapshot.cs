@@ -244,7 +244,14 @@ namespace StudentSkillManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
 
                     b.ToTable("Students");
                 });
@@ -391,6 +398,13 @@ namespace StudentSkillManagement.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("StudentSkillManagement.Domain.Entities.Student.Student", b =>
+                {
+                    b.HasOne("StudentSkillManagement.Infrastructure.Identity.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("StudentSkillManagement.Domain.Entities.Student.Student", "UserId");
                 });
 
             modelBuilder.Entity("StudentSkillManagement.Domain.Entities.StudentSkill.StudentSkill", b =>

@@ -41,6 +41,14 @@ namespace StudentSkillManagement.Infrastructure.Persistence
                 entity.Property(s => s.Email)
                     .IsRequired()
                     .HasMaxLength(255);
+
+                entity.HasIndex(s => s.UserId)
+                    .IsUnique();
+
+                entity.HasOne<ApplicationUser>()
+                    .WithOne()
+                    .HasForeignKey<Student>(s => s.UserId)
+                    .IsRequired(false);
             });
 
             // Skill Configuration

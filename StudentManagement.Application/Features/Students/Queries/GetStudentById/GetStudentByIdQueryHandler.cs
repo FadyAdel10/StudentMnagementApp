@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Application.Features.StudentSkills.DTOs;
 using System;
 using System.Collections.Generic;
@@ -7,7 +8,7 @@ using System.Text;
 namespace StudentSkillManagement.Application.Features.Students.Queries.GetStudentById
 {
     // continue implementing the GetStudentByIdQueryHandler use case
-    public sealed class GetStudentByIdQueryHandler
+    public sealed class GetStudentByIdQueryHandler: IRequestHandler<GetStudentByIdQuery, StudentDetailsDto?>
     {
         private readonly IStudentRepository _studentRepository;
         private readonly IStudentSkillRepository _studentSkillRepository;

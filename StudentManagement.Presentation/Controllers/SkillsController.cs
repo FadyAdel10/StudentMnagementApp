@@ -1,5 +1,8 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using StudentSkillManagement.Application.Common.Constants;
 using StudentSkillManagement.Application.Features.Skills.Commands.ChangeSkillStatus;
 using StudentSkillManagement.Application.Features.Skills.Commands.CreateSkill;
 using StudentSkillManagement.Application.Features.Skills.Commands.UpdateSkill;
@@ -13,21 +16,11 @@ namespace StudentSkillManagement.Presentation.Controllers
     [ApiController]
     public class SkillsController : ControllerBase
     {
-        private GetAllSkillsQueryHandler _getAllSkillsQueryHandler;
-        private CreateSkillCommandHandler _createSkillCommandHandler;
-        private GetSkillByIdQueryHandler _getSkillByIdQueryHandler;
-        private UpdateSkillCommandHandler _updateSkillCommandHandler;
-        private ChangeSkillStatusCommandHandler _changeSkillStatusCommandHandler;
+        private ISender _sender;
 
-        public SkillsController(GetAllSkillsQueryHandler getAllSkillsQueryHandler,
-            CreateSkillCommandHandler createSkillCommandHandler, GetSkillByIdQueryHandler getSkillByIdQueryHandler,
-            UpdateSkillCommandHandler updateSkillCommandHandler, ChangeSkillStatusCommandHandler changeSkillStatusCommandHandler)
+        public SkillsController(ISender sender)
         {
-            _getAllSkillsQueryHandler = getAllSkillsQueryHandler;
-            _createSkillCommandHandler = createSkillCommandHandler;
-            _getSkillByIdQueryHandler = getSkillByIdQueryHandler;
-            _updateSkillCommandHandler = updateSkillCommandHandler;
-            _changeSkillStatusCommandHandler = changeSkillStatusCommandHandler;
+            _sender = sender;
         }
 
         [HttpGet]
@@ -35,19 +28,20 @@ namespace StudentSkillManagement.Presentation.Controllers
         {
             var query = new GetAllSkillsQuery();
 
-            var skillDetailsDtos = await _getAllSkillsQueryHandler.Handle(query, cancellationToken);
+            var skillDetailsDtos = await _sender.Send(query, cancellationToken);
 
             return Ok(skillDetailsDtos);
         }
 
         [HttpPost]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> Create([FromBody] CreateSkillRequest request, CancellationToken cancellationToken)
         {
             var command = new CreateSkillCommand(
                 request.Name,
                 request.Description);
 
-            var skillId = await _createSkillCommandHandler.Handle(
+            var skillId = await _sender.Send(
                 command,
                 cancellationToken);
 
@@ -64,7 +58,7 @@ namespace StudentSkillManagement.Presentation.Controllers
         {
             var query = new GetSkillByIdQuery(id);
 
-            var skill = await _getSkillByIdQueryHandler.Handle(
+            var skill = await _sender.Send(
                 query,
                 cancellationToken);
 
@@ -75,19 +69,23 @@ namespace StudentSkillManagement.Presentation.Controllers
         }
 
         [HttpPut("{id:guid}")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateSkillRequest request,
             CancellationToken cancellationToken= default)
         {
             var command = new UpdateSkillCommand(id, request.Name, request.Description);
-            await _updateSkillCommandHandler.Handle(command, cancellationToken);
+
+            await _sender.Send(command, cancellationToken);
             return NoContent();
         }
 
         [HttpPatch("{id:guid}/status")]
+        [Authorize(Roles = RoleNames.Admin)]
         public async Task<IActionResult> ChangeStatus(Guid id, [FromBody] ChangeSkillStatusRequest request, CancellationToken cancellationToken=default)
         {
             var command = new ChangeSkillStatusCommand(id, request.IsActive);
-            await _changeSkillStatusCommandHandler.Handle(command, cancellationToken);
+
+            await _sender.Send(command, cancellationToken);
             return NoContent();
         }
     }

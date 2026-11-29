@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Authentication;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Authentication;
 using StudentSkillManagement.Application.Features.Authentication.DTOs;
 using StudentSkillManagement.Domain.Entities.RefreshToken;
 using System;
@@ -7,7 +8,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Authentication.Commands.Login
 {
-    public sealed class LoginCommandHandler
+    public sealed class LoginCommandHandler: IRequestHandler<LoginCommand, AuthResponseDto?>
     {
         private readonly IIdentityService _identityService;
         private readonly IJwtTokenService _jwtTokenService;
@@ -24,7 +25,7 @@ namespace StudentSkillManagement.Application.Features.Authentication.Commands.Lo
             _refreshTokenService = refreshTokenService;
         }
 
-        async public Task<AuthResponseDto?> Handle(LoginCommand command)
+        async public Task<AuthResponseDto?> Handle(LoginCommand command, CancellationToken cancellationToken = default)
         {
             var userId =  await _identityService.ValidateCredentialsAsync(command.Email, command.Password);
 

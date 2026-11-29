@@ -1,11 +1,12 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Students.Commands.ChangeStudentStatus
 {
-    public sealed class ChangeStudentStatusCommandHandler
+    public sealed class ChangeStudentStatusCommandHandler: IRequestHandler<ChangeStudentStatusCommand>
     {
         private IStudentRepository _studentRepository;
 

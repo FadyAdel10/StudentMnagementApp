@@ -1,11 +1,12 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.DeleteStudentSkill
 {
-    public sealed class DeleteStudentSkillCommandHandler
+    public sealed class DeleteStudentSkillCommandHandler: IRequestHandler<DeleteStudentSkillCommand>
     {
         private IStudentSkillRepository _studentSkillRepository;
 

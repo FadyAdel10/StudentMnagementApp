@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("StudentSkillManagement.Infrastructure")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+abd1b068b20785a3ac4f32f2f386a2eec352b657")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+73fe13c77d1adca462c8adca143757caa7524c3d")]
 [assembly: System.Reflection.AssemblyProductAttribute("StudentSkillManagement.Infrastructure")]
 [assembly: System.Reflection.AssemblyTitleAttribute("StudentSkillManagement.Infrastructure")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

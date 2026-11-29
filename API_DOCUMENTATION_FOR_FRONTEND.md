@@ -11,12 +11,12 @@
 
 ## 1. Project Overview & Integration Notes
 
-### 1.1 CORS Status
-- **CORS is enabled** on the backend with policy `"FrontendPolicy"` allowing any origin, header, and method.
-- Frontend dev servers (Vite `http://localhost:5173`, React `http://localhost:3000`, Angular `http://localhost:4200`) can communicate directly without CORS proxy.
+### 1.1 CORS & Cookie Credentials Status
+- **CORS is enabled** on the backend with policy `"FrontendPolicy"` allowing credentials (`.AllowCredentials()`).
+- Frontend clients (e.g. Vite `http://localhost:5173`, React `http://localhost:3000`, Angular `http://localhost:4200`) **MUST** include credentials (`withCredentials: true` in Axios, or `credentials: 'include'` in Fetch) to receive and send the `HttpOnly` refresh token cookie.
 
 ### 1.2 Authentication & Authorization Status
-- **Authentication system is fully live** under `/api/auth` (ASP.NET Core Identity + JWT Bearer + Refresh Token rotation).
+- **Authentication system is fully live** under `/api/auth` (ASP.NET Core Identity + JWT Bearer Access Token + `HttpOnly` Cookie Refresh Token).
 - **`StudentsController` (`/api/students`) is secured with `[Authorize]`**:
   - Requires `Authorization: Bearer <accessToken>` header on all requests.
   - Returns `401 Unauthorized` if token is missing, expired, or invalid.
@@ -26,26 +26,29 @@
   - Handles user registration, login, token refresh, and logout.
 
 ### 1.3 Token Lifetime & Security Details
-- **Access Token**: JWT format, validity: **60 minutes**.
-- **Refresh Token**: Opaque secure string, validity: **7 days**.
-- **Refresh Token Rotation**: Each call to `/api/auth/refresh` revokes the old refresh token and returns a new access token + new refresh token.
+- **Access Token**: JWT format in JSON response body, validity: **60 minutes**.
+- **Refresh Token**: Opaque string delivered via secure **`HttpOnly` Cookie** (`refreshToken`), validity: **7 days**.
+- **Refresh Token Rotation**: Each call to `POST /api/auth/refresh` automatically reads the cookie, invalidates the old token, issues a new access token in the JSON body, and sets a fresh rotated refresh token in the `Set-Cookie` response header.
 - **Reuse Detection / Revocation**: If an already-revoked refresh token is submitted, the server detects potential token compromise and revokes the entire token family.
 
 ### 1.4 Recommended Frontend Auth Workflow
 ```
-[Login / Register] ──> Receive { accessToken, refreshToken, userId, email }
-                            │
-                            ▼
-              Store tokens (e.g. Memory / Secure Storage)
-                            │
-                            ▼
-   Attach `Authorization: Bearer <accessToken>` to secured endpoints (/api/students)
-                            │
-               Is response 401 Unauthorized?
-                     ├── Yes ──> Call POST /api/auth/refresh with { refreshToken }
-                     │             ├── Success (200) ──> Update tokens, retry original request
-                     │             └── Failure (401) ──> Clear storage & redirect to /login
-                     └── No  ──> Continue normally
+[Login / Register withCredentials: true]
+           │
+           ├──> Returns JSON: { userId, email, accessToken }
+           └──> Browser automatically stores HttpOnly Cookie: refreshToken
+           │
+           ▼
+Store `accessToken` in memory / client state
+           │
+           ▼
+Attach `Authorization: Bearer <accessToken>` to secured endpoints (/api/students)
+           │
+Is response 401 Unauthorized?
+     ├── Yes ──> Call POST /api/auth/refresh (withCredentials: true, empty body)
+     │             ├── Success (200) ──> Update accessToken in memory, retry original request
+     │             └── Failure (401) ──> Clear session & redirect to /login
+     └── No  ──> Continue normally
 ```
 
 ### 1.5 Common Data Types & Enums
@@ -84,12 +87,13 @@ Registers a new user account with email and password, and automatically issues a
 | `password` | string | **Yes** | Must satisfy ASP.NET Core Identity rules (uppercase, lowercase, digit, non-alphanumeric, min 6 chars) |
 
 - **Response `200 OK` (Registration Succeeded)**:
+  - **Headers**: `Set-Cookie: refreshToken=<token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Body**:
 ```json
 {
   "userId": "4c944122-bc57-410a-b3aa-ee1129f12345",
   "email": "user@example.com",
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "d8e3b794-01ac-469a-9e12-32b0d0a5127e"
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
 - **Response `400 Bad Request` (Validation / Password Rule Failure)**:
@@ -124,12 +128,13 @@ Authenticates an existing user and returns access and refresh tokens.
 | `password` | string | **Yes** | Account password |
 
 - **Response `200 OK` (Login Succeeded)**:
+  - **Headers**: `Set-Cookie: refreshToken=<token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Body**:
 ```json
 {
   "userId": "4c944122-bc57-410a-b3aa-ee1129f12345",
   "email": "user@example.com",
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "d8e3b794-01ac-469a-9e12-32b0d0a5127e"
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
 - **Response `401 Unauthorized` (Invalid Credentials)**:
@@ -142,31 +147,26 @@ Authenticates an existing user and returns access and refresh tokens.
 ---
 
 ### 2.3 Refresh Access Token
-Issues a new access token and rotated refresh token using an active refresh token.
+Issues a new access token and rotated refresh token using the active refresh token automatically read from the cookie.
 
 - **Method**: `POST`
 - **URL**: `/api/auth/refresh`
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-```json
-{
-  "refreshToken": "d8e3b794-01ac-469a-9e12-32b0d0a5127e"
-}
-```
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `refreshToken` | string | **Yes** | Active refresh token obtained from login/register/refresh |
+- **Headers**: 
+  - `Accept: application/json`
+  - Cookie: `refreshToken=<token>` (sent automatically when `credentials: 'include'` / `withCredentials: true`)
+- **Request Body**: *(None / Empty)*
 
 - **Response `200 OK` (Refreshed Successfully)**:
+  - **Headers**: `Set-Cookie: refreshToken=<new-rotated-token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Body**:
 ```json
 {
   "userId": "4c944122-bc57-410a-b3aa-ee1129f12345",
   "email": "user@example.com",
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "fa91b351-5a33-4f90-87ef-98f55da2841f"
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
-- **Response `401 Unauthorized` (Expired / Revoked / Invalid Token)**:
+- **Response `401 Unauthorized` (Missing / Expired / Revoked / Invalid Token)**:
 ```json
 {
   "message": "Invalid or expired refresh token."

@@ -16,6 +16,7 @@ namespace StudentSkillManagement.Domain.Entities.Student
         public string Email { get; private set; } = string.Empty;
 
         public bool IsActive { get; private set; }
+        public Guid? UserId { get; private set; }
         public ICollection<StudentSkill.StudentSkill> StudentSkills { get; private set; }
         = new List<StudentSkill.StudentSkill>();
 
@@ -66,6 +67,19 @@ namespace StudentSkillManagement.Domain.Entities.Student
         {
             IsActive = true;
         }
+
+        public void LinkToUser(Guid userId)
+        {
+            if (userId == Guid.Empty)
+                throw new ArgumentException("User ID cannot be empty.");
+
+            if (UserId.HasValue)
+                throw new InvalidOperationException(
+                    "Student is already linked to a user.");
+
+            UserId = userId;
+        }
+
 
         private void SetName(string firstName, string lastName)
         {

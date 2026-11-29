@@ -1,6 +1,8 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using FluentValidation;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StudentSkillManagement.Application.Abstractions.Persistence;
+using StudentSkillManagement.Application.Common.Behaviors;
 using StudentSkillManagement.Application.Features.Authentication.Commands.Login;
 using StudentSkillManagement.Application.Features.Authentication.Commands.Refresh;
 using StudentSkillManagement.Application.Features.Authentication.Commands.Register;
@@ -31,28 +33,16 @@ namespace StudentSkillManagement.Application
         public static IServiceCollection AddApplication(
             this IServiceCollection services)
         {
-            services.AddScoped<CreateStudentCommandHandler>();
-            services.AddScoped<GetStudentByIdQueryHandler>();
-            services.AddScoped<GetAllStudentsQueryHandler>();
-            services.AddScoped<UpdateStudentProfileCommandHandler>();
-            services.AddScoped<ChangeStudentStatusCommandHandler>();
+            services.AddValidatorsFromAssembly(
+                typeof(DependencyInjection).Assembly);
 
-            services.AddScoped<GetAllSkillsQueryHandler>();
-            services.AddScoped<CreateSkillCommandHandler>();
-            services.AddScoped<GetSkillByIdQueryHandler>();
-            services.AddScoped<UpdateSkillCommandHandler>();
-            services.AddScoped<ChangeSkillStatusCommandHandler>();
-
-            services.AddScoped<AssignSkillToStudentCommandHandler>();
-            services.AddScoped<GetAllStudentSkillsQueryHandler>();
-            services.AddScoped<UpdateProficiencyLevelCommandHandler>();
-            services.AddScoped<DeleteStudentSkillCommandHandler>();
-
-            services.AddScoped<RegisterCommandHandler>();
-            services.AddScoped<LoginCommandHandler>();
-            services.AddScoped<RefreshCommandHandler>();
-
-            services.AddScoped<RevokeRefreshTokenCommandHandler>();
+            services.AddMediatR(cfg =>
+            {
+                cfg.RegisterServicesFromAssembly(
+                    typeof(DependencyInjection).Assembly);
+                cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
+                cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            });
 
             return services;
         }

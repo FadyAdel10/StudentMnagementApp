@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using StudentSkillManagement.Application.Abstractions.Authentication;
+using StudentSkillManagement.Application.Common.Constants;
+using StudentSkillManagement.Infrastructure.Identity;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -14,11 +16,11 @@ namespace StudentSkillManagement.Infrastructure.Identity
             _userManager = userManager;
         }
 
-        
+
 
         public async Task<IdentityOperationResult> RegisterAsync(
-        string email,
-        string password)
+           string email,
+           string password)
         {
             var user = new ApplicationUser
             {
@@ -34,6 +36,20 @@ namespace StudentSkillManagement.Infrastructure.Identity
                     .Select(error => error.Description)
                     .ToList();
 
+                return new IdentityOperationResult(
+                    false,
+                    null,
+                    errors);
+            }
+
+            var roleResult = await _userManager.AddToRoleAsync(user, RoleNames.Student);
+
+            if (!roleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                var errors = roleResult.Errors
+                    .Select(error => error.Description)
+                    .ToList();
                 return new IdentityOperationResult(
                     false,
                     null,

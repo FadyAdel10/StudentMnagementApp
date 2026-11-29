@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Authentication;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Authentication;
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography.X509Certificates;
@@ -6,7 +7,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Authentication.Commands.RevokeRefreshToken
 {
-    public sealed class RevokeRefreshTokenCommandHandler
+    public sealed class RevokeRefreshTokenCommandHandler: IRequestHandler<RevokeRefreshTokenCommand, bool>
     {
         private readonly IRefreshTokenService _refreshTokenService;
         private readonly IRefreshTokenRepository _refreshTokenRepository;

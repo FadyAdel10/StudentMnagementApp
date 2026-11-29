@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MediatR;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,5 +7,5 @@ namespace StudentSkillManagement.Application.Features.Skills.Commands.CreateSkil
 {
     public sealed record CreateSkillCommand(
     string Name,
-    string? Description);
+    string? Description): IRequest<Guid>;
 }

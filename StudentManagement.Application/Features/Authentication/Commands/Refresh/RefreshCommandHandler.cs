@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Authentication;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Authentication;
 using StudentSkillManagement.Application.Features.Authentication.DTOs;
 using StudentSkillManagement.Domain.Entities.RefreshToken;
 using System;
@@ -8,7 +9,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.Authentication.Commands.Refresh
 {
-    public sealed class RefreshCommandHandler
+    public sealed class RefreshCommandHandler: IRequestHandler<RefreshCommand, AuthResponseDto?>
     {
         private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IRefreshTokenService _refreshTokenService;
@@ -80,7 +81,7 @@ namespace StudentSkillManagement.Application.Features.Authentication.Commands.Re
             userEmail,
             newAccessToken,
             newRefreshTokenRaw, 
-            storedToken.ExpiresAtUtc);
+            newRefreshToken.ExpiresAtUtc);
         }
     }
 }

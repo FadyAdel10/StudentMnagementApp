@@ -1,4 +1,5 @@
-﻿using StudentSkillManagement.Application.Abstractions.Persistence;
+﻿using MediatR;
+using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Domain.Entities.StudentSkill;
 using System;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Text;
 
 namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.UpdateProficiencyLevel
 {
-    public sealed class UpdateProficiencyLevelCommandHandler
+    public sealed class UpdateProficiencyLevelCommandHandler: IRequestHandler<UpdateProficiencyLevelCommand>
     {
         private IStudentRepository _studentRepository;
         private IStudentSkillRepository _studentSkillRepository;
