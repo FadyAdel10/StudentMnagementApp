@@ -65,6 +65,14 @@ namespace StudentSkillManagement.Infrastructure.Repositories
         {
             return await _context.Students.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         }
+        public async Task<Student?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            return await _context.Students
+                .FirstOrDefaultAsync(
+                    student => student.UserId == userId,
+                    cancellationToken);
+        }
+
 
         public async Task<bool> Update(Guid id, Student student, CancellationToken cancellationToken)
         {

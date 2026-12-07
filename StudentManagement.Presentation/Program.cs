@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using StudentSkillManagement.Application;
+using StudentSkillManagement.Application.Common.CurrentUser;
 using StudentSkillManagement.Infrastructure;
 using StudentSkillManagement.Infrastructure.Identity;
 using StudentSkillManagement.Presentation.Middleware;
+using StudentSkillManagement.Presentation.Services;
 using System.Security.Claims;
 
 // adjust validations for rest of project
@@ -88,6 +90,10 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 var app = builder.Build();
 

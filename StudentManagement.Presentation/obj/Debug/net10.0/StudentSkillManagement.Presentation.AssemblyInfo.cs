@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("StudentSkillManagement.Presentation")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+73fe13c77d1adca462c8adca143757caa7524c3d")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b90ded547df964b6845f7d755842b36ca4e687b8")]
 [assembly: System.Reflection.AssemblyProductAttribute("StudentSkillManagement.Presentation")]
 [assembly: System.Reflection.AssemblyTitleAttribute("StudentSkillManagement.Presentation")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

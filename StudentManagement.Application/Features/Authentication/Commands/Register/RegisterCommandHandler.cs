@@ -1,6 +1,7 @@
 ﻿using MediatR;
 using StudentSkillManagement.Application.Abstractions.Authentication;
 using StudentSkillManagement.Application.Abstractions.Persistence;
+using StudentSkillManagement.Application.Common.Transactions;
 using StudentSkillManagement.Application.Features.Authentication.DTOs;
 using StudentSkillManagement.Domain.Entities.RefreshToken;
 using StudentSkillManagement.Domain.Entities.Student;
@@ -17,20 +18,25 @@ namespace StudentSkillManagement.Application.Features.Authentication.Commands.Re
         private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IRefreshTokenService _refreshTokenService;
         private readonly IStudentRepository _studentRepository;
+        private readonly ITransactionManager _transactionManager;
 
         public RegisterCommandHandler(IIdentityService identityService, IJwtTokenService jwtTokenService,
             IRefreshTokenRepository refreshTokenRepository, IRefreshTokenService refreshTokenService,
-            IStudentRepository studentRepository)
+            IStudentRepository studentRepository, ITransactionManager transactionManager)
         {
             _identityService = identityService;
             _jwtTokenService = jwtTokenService;
             _refreshTokenRepository = refreshTokenRepository;
             _refreshTokenService = refreshTokenService;
             _studentRepository = studentRepository;
+            _transactionManager = transactionManager;
         }
 
         async public Task<RegisterResultDto> Handle(RegisterCommand command, CancellationToken cancellationToken = default)
         {
+            await using var transaction =
+                await _transactionManager.BeginTransactionAsync(cancellationToken);
+
             var result =  await _identityService.RegisterAsync(command.Email, command.Password);
 
             // case error in registeration
@@ -52,6 +58,10 @@ namespace StudentSkillManagement.Application.Features.Authentication.Commands.Re
                 return new RegisterResultDto(false, null, ["error"]);
             }
 
+            await _studentRepository.AddAsync(student, cancellationToken);
+
+            await _studentRepository.SaveChangesAsync(cancellationToken);
+
             var roles =  await _identityService.GetRolesAsync(userId);
 
             var accessToken =   _jwtTokenService.GenerateToken(userId, command.Email, roles);
@@ -64,9 +74,7 @@ namespace StudentSkillManagement.Application.Features.Authentication.Commands.Re
 
             await _refreshTokenRepository.SaveChangesAsync(cancellationToken);
 
-            await _studentRepository.AddAsync(student, cancellationToken);
-
-            await _studentRepository.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             return new RegisterResultDto(true, new AuthResponseDto(userId, command.Email, accessToken, rawRefreshToken, refreshToken.ExpiresAtUtc), Array.Empty<string>());
 

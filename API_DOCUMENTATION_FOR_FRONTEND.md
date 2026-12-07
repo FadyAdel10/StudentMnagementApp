@@ -1,37 +1,73 @@
 # Student & Skill Management API Documentation for Frontend
 
-> **Generated / Updated**: November 2026  
-> **Backend Architecture**: ASP.NET Core Web API (Clean Architecture + CQRS)  
+> **Generated / Updated**: December 6, 2026  
+> **Backend Architecture**: ASP.NET Core Web API (.NET 10, Clean Architecture + CQRS + MediatR)  
 > **Server Base URL**:  
 > - HTTPS: `https://localhost:7044`  
 > - HTTP: `http://localhost:5118`  
-> - Swagger UI: `https://localhost:7044/swagger`  
+> - Swagger UI: `https://localhost:7044/swagger` (or `http://localhost:5118/swagger`)  
 
 ---
 
 ## 1. Project Overview & Integration Notes
 
 ### 1.1 CORS & Cookie Credentials Status
-- **CORS is enabled** on the backend with policy `"FrontendPolicy"` allowing credentials (`.AllowCredentials()`).
-- Frontend clients (e.g. Vite `http://localhost:5173`, React `http://localhost:3000`, Angular `http://localhost:4200`) **MUST** include credentials (`withCredentials: true` in Axios, or `credentials: 'include'` in Fetch) to receive and send the `HttpOnly` refresh token cookie.
+- **CORS is enabled** on the backend with policy `"FrontendPolicy"` allowing any header, any method, and credentials (`.AllowCredentials()`).
+- **Currently configured allowed origin** in [`Program.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Program.cs#L29-L40): `http://localhost:5118`.
+  - ⚠️ **Frontend Setup Note**: Before connecting an external SPA dev server (e.g., Vite `http://localhost:5173`, React `http://localhost:3000`, Angular `http://localhost:4200`), add its origin to `.WithOrigins(...)` in `Program.cs`.
+- Frontend clients **MUST** include credentials (`withCredentials: true` in Axios, or `credentials: 'include'` in Fetch) on auth requests so the browser stores and sends the `HttpOnly` refresh token cookie.
 
-### 1.2 Authentication & Authorization Status
-- **Authentication system is fully live** under `/api/auth` (ASP.NET Core Identity + JWT Bearer Access Token + `HttpOnly` Cookie Refresh Token).
-- **`StudentsController` (`/api/students`) is secured with `[Authorize]`**:
-  - Requires `Authorization: Bearer <accessToken>` header on all requests.
-  - Returns `401 Unauthorized` if token is missing, expired, or invalid.
-- **`SkillsController` (`/api/skills`) is public**:
-  - Can be accessed without a token.
-- **`AuthController` (`/api/auth`) is public**:
-  - Handles user registration, login, token refresh, and logout.
+### 1.2 Authentication & Role-Based Authorization (RBAC)
+- **Authentication system is live** under `/api/auth` (ASP.NET Core Identity + JWT Bearer Access Token + `HttpOnly` Cookie Refresh Token).
+- **Roles**: Two roles are seeded automatically on startup (`RoleSeeder`): `"Admin"` and `"Student"`.
+  - Users created via `POST /api/auth/register` are automatically assigned the **`Student`** role and linked to a newly created `Student` profile record (`Student.UserId`).
+  - JWT access tokens include `ClaimTypes.NameIdentifier`, `ClaimTypes.Email`, `jti`, and `ClaimTypes.Role` claims.
+- **Endpoint Access Matrix**:
+  - **`AuthController` (`/api/auth`)**: Public (no Bearer token required).
+  - **`SkillsController` (`/api/skills`)**:
+    - `GET /api/skills` and `GET /api/skills/{id}` are **Public**.
+    - `POST /api/skills`, `PUT /api/skills/{id}`, and `PATCH /api/skills/{id}/status` require **`Admin`** role (`[Authorize(Roles = "Admin")]`).
+  - **`StudentsController` (`/api/students` and `/api/students/{studentId}/skills`)**:
+    - All endpoints require authentication (`[Authorize]`) **and** the **`Admin`** role (`[Authorize(Roles = "Admin")]`).
+    - Returns `401 Unauthorized` if the Bearer token is missing, expired, or invalid.
+    - Returns `403 Forbidden` if the authenticated user does not have the `Admin` role.
+  - **`MyProfileController` (`/api/me`)**:
+    - Student self-service endpoints (`GET /api/me`, `PUT /api/me`, `GET /api/me/skills`).
+    - All endpoints require authentication **and** the **`Student`** role (`[Authorize(Roles = "Student")]`).
+    - Returns `401 Unauthorized` if unauthenticated, or `403 Forbidden` if the authenticated user does not have the `Student` role.
 
-### 1.3 Token Lifetime & Security Details
-- **Access Token**: JWT format in JSON response body, validity: **60 minutes**.
-- **Refresh Token**: Opaque string delivered via secure **`HttpOnly` Cookie** (`refreshToken`), validity: **7 days**.
-- **Refresh Token Rotation**: Each call to `POST /api/auth/refresh` automatically reads the cookie, invalidates the old token, issues a new access token in the JSON body, and sets a fresh rotated refresh token in the `Set-Cookie` response header.
-- **Reuse Detection / Revocation**: If an already-revoked refresh token is submitted, the server detects potential token compromise and revokes the entire token family.
+### 1.3 Token Lifetime & Cookie Details
+- **Access Token**: JWT format returned in the JSON response body, validity: **60 minutes** (`ClockSkew = TimeSpan.Zero`).
+- **Refresh Token**: Opaque URL-safe string delivered via **`HttpOnly` Cookie** (`refreshToken`), validity: **7 days**.
+- **Current Cookie Options** ([`RefreshTokenCookieSettings.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/Authentication/RefreshTokenCookieSettings.cs)):
+  - `Name`: `refreshToken`
+  - `HttpOnly`: `true`
+  - `Secure`: `false`
+  - `SameSite`: `Lax`
+  - `Path`: `/api/Auth`
+  - ⚠️ **Case-Sensitivity Note**: Because `Path` is set to `/api/Auth`, ensure frontend calls or reverse proxies handle cookie path matching consistently (or update `Path = "/"` and `SameSite = SameSiteMode.None; Secure = true` for cross-origin HTTPS SPAs).
+- **Refresh Token Rotation**: Each call to `POST /api/auth/refresh` reads the `refreshToken` cookie, revokes the old token, issues a new access token in the JSON body, and sets a fresh rotated refresh token (with a new 7-day expiration) in the `Set-Cookie` response header.
+- **Reuse Detection / Revocation**: If an already-revoked refresh token is submitted, the server revokes the entire token family and returns `401 Unauthorized`.
 
-### 1.4 Recommended Frontend Auth Workflow
+### 1.4 Validation & Error Responses
+- **Model / Data Annotation Validation** (`[ApiController]`): Invalid request bodies return `400 Bad Request` (ASP.NET Core `ValidationProblemDetails`).
+- **FluentValidation Pipeline** (`ValidationBehavior` + `GlobalExceptionMiddleware`):
+  - Currently active for `CreateStudentCommand` (`FirstName` max 50, `LastName` max 50, `Email` valid email).
+  - Returns `400 Bad Request`:
+    ```json
+    {
+      "title": "One or more validation errors occurred.",
+      "status": 400,
+      "errors": {
+        "FirstName": ["'First Name' must not be empty."]
+      }
+    }
+    ```
+- **Unhandled Exceptions** (`GlobalExceptionMiddleware`):
+  - Currently, `GlobalExceptionMiddleware` catches `ValidationException` (`400`) and all other `Exception`s (`500` with `{ "title": "An unexpected error occurred.", "status": 500 }`).
+  - ⚠️ **Important**: Handler-thrown `KeyNotFoundException` and `InvalidOperationException` (e.g., updating a missing/inactive student or skill, duplicate skill name, assigning an inactive skill) are not yet mapped to `404`/`400` in `GlobalExceptionMiddleware` and currently return `500 Internal Server Error` (except `GET` by ID / `/api/me` endpoints where handlers return `null`/`false` and controllers return `404 Not Found`).
+
+### 1.5 Recommended Frontend Auth Workflow
 ```
 [Login / Register withCredentials: true]
            │
@@ -39,19 +75,21 @@
            └──> Browser automatically stores HttpOnly Cookie: refreshToken
            │
            ▼
-Store `accessToken` in memory / client state
+Store `accessToken` in memory / client state (read role claims to route Admin vs Student views)
            │
            ▼
-Attach `Authorization: Bearer <accessToken>` to secured endpoints (/api/students)
+Attach `Authorization: Bearer <accessToken>` to secured endpoints:
+  • Admin:   /api/students, /api/skills (POST/PUT/PATCH)
+  • Student: /api/me, /api/me/skills
            │
 Is response 401 Unauthorized?
      ├── Yes ──> Call POST /api/auth/refresh (withCredentials: true, empty body)
      │             ├── Success (200) ──> Update accessToken in memory, retry original request
      │             └── Failure (401) ──> Clear session & redirect to /login
-     └── No  ──> Continue normally
+     └── No  ──> Continue normally (handle 403 Forbidden if user lacks required role)
 ```
 
-### 1.5 Common Data Types & Enums
+### 1.6 Common Data Types & Enums
 - **IDs**: UUID / GUID string (e.g., `"3fa85f64-5717-4562-b3fc-2c963f66afa6"`).
 - **`ProficiencyLevel` Enum**:
   ```json
@@ -69,7 +107,7 @@ Is response 401 Unauthorized?
 ---
 
 ### 2.1 Register New User
-Registers a new user account with email and password, and automatically issues access and refresh tokens upon success.
+Registers a new user account, creates a linked `Student` profile record in a database transaction, assigns the `Student` role, and automatically issues access and refresh tokens upon success.
 
 - **Method**: `POST`
 - **URL**: `/api/auth/register`
@@ -77,26 +115,30 @@ Registers a new user account with email and password, and automatically issues a
 - **Request Body**:
 ```json
 {
-  "email": "user@example.com",
+  "firstName": "Sara",
+  "lastName": "Hassan",
+  "email": "sara.hassan@example.com",
   "password": "Password123!"
 }
 ```
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `firstName` | string | **Yes** | Student first name (cannot be whitespace; max 100 chars in DB) |
+| `lastName` | string | **Yes** | Student last name (cannot be whitespace; max 100 chars in DB) |
 | `email` | string | **Yes** | Valid email address |
 | `password` | string | **Yes** | Must satisfy ASP.NET Core Identity rules (uppercase, lowercase, digit, non-alphanumeric, min 6 chars) |
 
 - **Response `200 OK` (Registration Succeeded)**:
-  - **Headers**: `Set-Cookie: refreshToken=<token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Headers**: `Set-Cookie: refreshToken=<token>; expires=...; path=/api/Auth; samesite=lax; httponly`
   - **Body**:
 ```json
 {
   "userId": "4c944122-bc57-410a-b3aa-ee1129f12345",
-  "email": "user@example.com",
+  "email": "sara.hassan@example.com",
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
-- **Response `400 Bad Request` (Validation / Password Rule Failure)**:
+- **Response `400 Bad Request` (Identity / Password / Registration Failure)**:
 ```json
 {
   "errors": [
@@ -128,7 +170,7 @@ Authenticates an existing user and returns access and refresh tokens.
 | `password` | string | **Yes** | Account password |
 
 - **Response `200 OK` (Login Succeeded)**:
-  - **Headers**: `Set-Cookie: refreshToken=<token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Headers**: `Set-Cookie: refreshToken=<token>; expires=...; path=/api/Auth; samesite=lax; httponly`
   - **Body**:
 ```json
 {
@@ -147,7 +189,7 @@ Authenticates an existing user and returns access and refresh tokens.
 ---
 
 ### 2.3 Refresh Access Token
-Issues a new access token and rotated refresh token using the active refresh token automatically read from the cookie.
+Issues a new access token and rotated refresh token using the active refresh token read from the `refreshToken` cookie.
 
 - **Method**: `POST`
 - **URL**: `/api/auth/refresh`
@@ -157,7 +199,7 @@ Issues a new access token and rotated refresh token using the active refresh tok
 - **Request Body**: *(None / Empty)*
 
 - **Response `200 OK` (Refreshed Successfully)**:
-  - **Headers**: `Set-Cookie: refreshToken=<new-rotated-token>; HttpOnly; SameSite=Lax; Path=/`
+  - **Headers**: `Set-Cookie: refreshToken=<new-rotated-token>; expires=...; path=/api/Auth; samesite=lax; httponly`
   - **Body**:
 ```json
 {
@@ -166,7 +208,8 @@ Issues a new access token and rotated refresh token using the active refresh tok
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
-- **Response `401 Unauthorized` (Missing / Expired / Revoked / Invalid Token)**:
+- **Response `401 Unauthorized` (Missing Cookie)**: Empty body (`401`).
+- **Response `401 Unauthorized` (Expired / Revoked / Invalid Token)**:
 ```json
 {
   "message": "Invalid or expired refresh token."
@@ -176,23 +219,17 @@ Issues a new access token and rotated refresh token using the active refresh tok
 ---
 
 ### 2.4 Logout (Revoke Refresh Token)
-Revokes the refresh token family to prevent further token renewal when the user logs out.
+Reads the `refreshToken` cookie, revokes the entire refresh token family in the database, and deletes the cookie from the browser.
 
 - **Method**: `POST`
 - **URL**: `/api/auth/logout`
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-```json
-{
-  "refreshToken": "fa91b351-5a33-4f90-87ef-98f55da2841f"
-}
-```
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `refreshToken` | string | **Yes** | Refresh token to invalidate |
+- **Headers**:
+  - Cookie: `refreshToken=<token>` (sent automatically when `credentials: 'include'` / `withCredentials: true`)
+- **Request Body**: *(None / Empty)*
 
-- **Response `204 No Content`**: Token revoked successfully. Frontend should purge stored credentials and tokens.
-- **Response `401 Unauthorized`**: Token invalid or already revoked.
+- **Response `204 No Content`**: Token family revoked and `refreshToken` cookie deleted. Frontend should purge in-memory `accessToken` and user state.
+- **Response `401 Unauthorized` (Missing Cookie)**: Empty body (`401`).
+- **Response `401 Unauthorized` (Invalid / Already Revoked Token)**:
 ```json
 {
   "message": "Error in revoke refresh token"
@@ -202,7 +239,8 @@ Revokes the refresh token family to prevent further token renewal when the user 
 ---
 
 ## 3. Skills API (`/api/skills`)
-> **Auth Required**: No (Public)
+> **Read Endpoints (`GET`)**: Public  
+> **Write Endpoints (`POST`, `PUT`, `PATCH`)**: Requires `Authorization: Bearer <accessToken>` with **`Admin`** role
 
 ---
 
@@ -211,6 +249,7 @@ Returns a list of all skills registered in the catalog.
 
 - **Method**: `GET`
 - **URL**: `/api/skills`
+- **Auth**: Public
 - **Headers**: `Accept: application/json`
 - **Response `200 OK`**:
 ```json
@@ -237,6 +276,7 @@ Retrieves details for a single skill.
 
 - **Method**: `GET`
 - **URL**: `/api/skills/{id}`
+- **Auth**: Public
 - **URL Parameters**: `id` (GUID)
 - **Response `200 OK`**:
 ```json
@@ -256,7 +296,10 @@ Registers a new skill in the catalog.
 
 - **Method**: `POST`
 - **URL**: `/api/skills`
-- **Headers**: `Content-Type: application/json`
+- **Auth**: Bearer Token (**Admin** role required)
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
 - **Request Body**:
 ```json
 {
@@ -266,7 +309,7 @@ Registers a new skill in the catalog.
 ```
 | Field | Type | Required | Max Length | Notes |
 |---|---|---|---|---|
-| `name` | string | **Yes** | 100 | Skill name |
+| `name` | string | **Yes** | 100 | Skill name (must be unique) |
 | `description` | string | No | 500 | Optional description |
 
 - **Response `201 Created`**:
@@ -276,14 +319,20 @@ Registers a new skill in the catalog.
 }
 ```
 - **Response Header**: `Location: /api/skills/{new-id}`
+- **Response `400 Bad Request`**: Data annotation validation error.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
 
 ---
 
 ### 3.4 Update Skill
-Updates an existing skill's name and description.
+Updates an existing active skill's name and description.
 
 - **Method**: `PUT`
 - **URL**: `/api/skills/{id}`
+- **Auth**: Bearer Token (**Admin** role required)
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
 - **URL Parameters**: `id` (GUID)
 - **Request Body**:
 ```json
@@ -293,15 +342,20 @@ Updates an existing skill's name and description.
 }
 ```
 - **Response `204 No Content`**: Update succeeded.
-- **Response `404 Not Found`**: Skill not found.
+- **Response `400 Bad Request`**: Data annotation validation error.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
 
 ---
 
 ### 3.5 Change Skill Status (Activate / Deactivate)
-Toggles skill status. Inactive skills cannot be newly assigned to students.
+Toggles skill status. Inactive skills cannot be newly assigned to students or updated.
 
 - **Method**: `PATCH`
 - **URL**: `/api/skills/{id}/status`
+- **Auth**: Bearer Token (**Admin** role required)
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
 - **URL Parameters**: `id` (GUID)
 - **Request Body**:
 ```json
@@ -310,12 +364,12 @@ Toggles skill status. Inactive skills cannot be newly assigned to students.
 }
 ```
 - **Response `204 No Content`**: Status changed successfully.
-- **Response `404 Not Found`**: Skill not found.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
 
 ---
 
 ## 4. Students API (`/api/students`)
-> **Auth Required**: Yes (`Authorization: Bearer <accessToken>`)
+> **Auth Required**: Yes — `Authorization: Bearer <accessToken>` (**`Admin`** role required on all endpoints)
 
 ---
 
@@ -355,7 +409,7 @@ Returns students list, each including their assigned skills and proficiency leve
   }
 ]
 ```
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
@@ -384,7 +438,7 @@ Returns detailed profile for a specific student, including all their assigned sk
   ]
 }
 ```
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 - **Response `404 Not Found`**: Student does not exist.
 
 ---
@@ -407,8 +461,8 @@ Enrolls a new student. Initial status defaults to `true` (Active).
 ```
 | Field | Type | Required | Max Length | Notes |
 |---|---|---|---|---|
-| `firstName` | string | **Yes** | 100 | Cannot be empty/whitespace |
-| `lastName` | string | **Yes** | 100 | Cannot be empty/whitespace |
+| `firstName` | string | **Yes** | 50 (validator) / 100 (DTO) | Cannot be empty/whitespace; `CreateStudentCommandValidator` enforces max 50 |
+| `lastName` | string | **Yes** | 50 (validator) / 100 (DTO) | Cannot be empty/whitespace; `CreateStudentCommandValidator` enforces max 50 |
 | `email` | string | **Yes** | 255 | Must be valid email address format |
 
 - **Response `201 Created`**:
@@ -418,6 +472,8 @@ Enrolls a new student. Initial status defaults to `true` (Active).
 }
 ```
 - **Response Header**: `Location: /api/students/{new-id}`
+- **Response `400 Bad Request`**: Data annotation or FluentValidation error.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
@@ -439,9 +495,8 @@ Updates personal information for an active student.
 }
 ```
 - **Response `204 No Content`**: Profile updated successfully.
-- **Response `400 Bad Request`**: Validation failed or student is Inactive (inactive students cannot update profiles until reactivated).
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
-- **Response `404 Not Found`**: Student not found.
+- **Response `400 Bad Request`**: Request DTO validation failed.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
@@ -461,13 +516,12 @@ Toggles a student between active and inactive.
 }
 ```
 - **Response `204 No Content`**: Status changed successfully.
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
-- **Response `404 Not Found`**: Student not found.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
 ## 5. Student Skills Sub-Resource API (`/api/students/{studentId}/skills`)
-> **Auth Required**: Yes (`Authorization: Bearer <accessToken>`)
+> **Auth Required**: Yes — `Authorization: Bearer <accessToken>` (**`Admin`** role required on all endpoints)
 
 ---
 
@@ -487,11 +541,12 @@ Toggles a student between active and inactive.
   }
 ]
 ```
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
 ### 5.2 Assign Skill to Student
-Assigns a new skill from the catalog to the student with a chosen proficiency level.
+Assigns an active skill from the catalog to an active student with a chosen proficiency level.
 
 - **Method**: `POST`
 - **URL**: `/api/students/{studentId}/skills`
@@ -512,9 +567,8 @@ Assigns a new skill from the catalog to the student with a chosen proficiency le
 | `proficiency` | integer | **Yes** | `1`, `2`, `3`, `4` | `1`=Beginner, `2`=Intermediate, `3`=Advanced, `4`=Expert |
 
 - **Response `204 No Content`**: Assigned successfully.
-- **Response `400 Bad Request`**: Duplicate assignment or invalid proficiency value.
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
-- **Response `404 Not Found`**: Student or Skill not found.
+- **Response `400 Bad Request`**: Malformed JSON / invalid enum binding.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
@@ -536,9 +590,8 @@ Updates the proficiency level of an already assigned skill.
 }
 ```
 - **Response `204 No Content`**: Updated successfully.
-- **Response `400 Bad Request`**: Invalid proficiency value.
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
-- **Response `404 Not Found`**: Student or Skill assignment not found.
+- **Response `400 Bad Request`**: Malformed JSON / invalid enum binding.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
@@ -552,30 +605,110 @@ Removes an assigned skill from the student's profile.
   - `studentId` (GUID)
   - `skillId` (GUID)
 - **Response `204 No Content`**: Removed successfully.
-- **Response `401 Unauthorized`**: Bearer token missing or invalid.
-- **Response `404 Not Found`**: Assignment not found.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
 
-## 6. Summary Endpoint Cheat Sheet for Frontend
+## 6. Student Self-Service API (`/api/me`)
+> **Auth Required**: Yes — `Authorization: Bearer <accessToken>` (**`Student`** role required on all endpoints)  
+> Resolves the authenticated user via JWT `ClaimTypes.NameIdentifier` (`ICurrentUser.UserId`) and looks up the linked `Student` record (`Student.UserId`).
+
+---
+
+### 6.1 Get My Profile
+Returns the authenticated student's own profile and assigned skills.
+
+- **Method**: `GET`
+- **URL**: `/api/me`
+- **Headers**: `Authorization: Bearer <accessToken>`
+- **Response `200 OK`**:
+```json
+{
+  "id": "b3e05a8f-22a4-473d-9d11-3e4cb45df749",
+  "firstName": "Sara",
+  "lastName": "Hassan",
+  "email": "sara.hassan@example.com",
+  "isActive": true,
+  "skills": []
+}
+```
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+- **Response `404 Not Found`**: No `Student` profile is linked to the authenticated user.
+- ⚠️ **Known Backend Bug**: [`GetMyProfileQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetMyProfile/GetMyProfileQueryHandler.cs#L44) currently passes `userId` instead of `student.Id` to `GetAllStudentSkills(...)`, so `skills` in `GET /api/me` returns `[]` until fixed. Use `GET /api/me/skills` in the meantime. Also, [`MyProfileController.GetMyProfile`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/MyProfileController.cs#L27) has an unused `Guid id` parameter exposed as an optional query parameter.
+
+---
+
+### 6.2 Update My Profile
+Updates the authenticated active student's first name and last name (email cannot be changed here).
+
+- **Method**: `PUT`
+- **URL**: `/api/me`
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
+- **Request Body**:
+```json
+{
+  "firstName": "Sara",
+  "lastName": "Mohamed"
+}
+```
+| Field | Type | Required | Max Length | Notes |
+|---|---|---|---|---|
+| `firstName` | string | **Yes** | 100 | Cannot be empty/whitespace |
+| `lastName` | string | **Yes** | 100 | Cannot be empty/whitespace |
+
+- **Response `204 No Content`**: Profile updated successfully.
+- **Response `400 Bad Request`**: Data annotation validation failed.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+- **Response `404 Not Found`**: No `Student` profile is linked to the authenticated user.
+
+---
+
+### 6.3 Get My Skills
+Returns the authenticated student's assigned skills and proficiency levels.
+
+- **Method**: `GET`
+- **URL**: `/api/me/skills`
+- **Headers**: `Authorization: Bearer <accessToken>`
+- **Response `200 OK`**:
+```json
+[
+  {
+    "skillId": "e6f42b32-9cb7-4a0e-9472-88f55da2841f",
+    "skillName": "C# / .NET",
+    "proficiencyLevel": 3,
+    "proficiencyLevelName": "Advanced"
+  }
+]
+```
+*(Returns `[]` if no `Student` profile is linked or no skills are assigned.)*
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+
+---
+
+## 7. Summary Endpoint Cheat Sheet for Frontend
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
-| **`POST`** | `/api/auth/register` | ❌ No | Register new user + get tokens |
-| **`POST`** | `/api/auth/login` | ❌ No | Login + get access & refresh tokens |
-| **`POST`** | `/api/auth/refresh` | ❌ No | Refresh access token via refresh token |
-| **`POST`** | `/api/auth/logout` | ❌ No | Revoke refresh token |
-| **`GET`** | `/api/skills` | ❌ No | List all skills |
-| **`POST`** | `/api/skills` | ❌ No | Create a new skill |
-| **`GET`** | `/api/skills/{id}` | ❌ No | Get single skill details |
-| **`PUT`** | `/api/skills/{id}` | ❌ No | Update skill |
-| **`PATCH`** | `/api/skills/{id}/status` | ❌ No | Toggle active/inactive skill |
-| **`GET`** | `/api/students?searchTerm=&isActive=` | 🔒 Bearer | List students + search & filter |
-| **`POST`** | `/api/students` | 🔒 Bearer | Create new student |
-| **`GET`** | `/api/students/{id}` | 🔒 Bearer | Get student details + their skills |
-| **`PUT`** | `/api/students/{id}` | 🔒 Bearer | Update student profile |
-| **`PATCH`** | `/api/students/{id}/status` | 🔒 Bearer | Toggle active/inactive student |
-| **`GET`** | `/api/students/{studentId}/skills` | 🔒 Bearer | List skills assigned to a student |
-| **`POST`** | `/api/students/{studentId}/skills` | 🔒 Bearer | Assign skill with proficiency (1–4) |
-| **`PUT`** | `/api/students/{studentId}/skills/{skillId}`| 🔒 Bearer | Update skill proficiency (1–4) |
-| **`DELETE`** | `/api/students/{studentId}/skills/{skillId}`| 🔒 Bearer | Remove skill from student |
+| **`POST`** | `/api/auth/register` | ❌ Public | Register user + linked student (`Student` role) + issue tokens |
+| **`POST`** | `/api/auth/login` | ❌ Public | Login + get access token & `HttpOnly` refresh cookie |
+| **`POST`** | `/api/auth/refresh` | ❌ Public (Cookie) | Rotate refresh cookie + issue new access token |
+| **`POST`** | `/api/auth/logout` | ❌ Public (Cookie) | Revoke refresh token family & clear cookie (no body) |
+| **`GET`** | `/api/skills` | ❌ Public | List all skills |
+| **`GET`** | `/api/skills/{id}` | ❌ Public | Get single skill details |
+| **`POST`** | `/api/skills` | 🔒 Bearer (`Admin`) | Create a new skill |
+| **`PUT`** | `/api/skills/{id}` | 🔒 Bearer (`Admin`) | Update skill |
+| **`PATCH`** | `/api/skills/{id}/status` | 🔒 Bearer (`Admin`) | Toggle active/inactive skill |
+| **`GET`** | `/api/students?searchTerm=&isActive=` | 🔒 Bearer (`Admin`) | List students + search & filter |
+| **`POST`** | `/api/students` | 🔒 Bearer (`Admin`) | Create new student |
+| **`GET`** | `/api/students/{id}` | 🔒 Bearer (`Admin`) | Get student details + their skills |
+| **`PUT`** | `/api/students/{id}` | 🔒 Bearer (`Admin`) | Update student profile |
+| **`PATCH`** | `/api/students/{id}/status` | 🔒 Bearer (`Admin`) | Toggle active/inactive student |
+| **`GET`** | `/api/students/{studentId}/skills` | 🔒 Bearer (`Admin`) | List skills assigned to a student |
+| **`POST`** | `/api/students/{studentId}/skills` | 🔒 Bearer (`Admin`) | Assign skill with proficiency (1–4) |
+| **`PUT`** | `/api/students/{studentId}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Update skill proficiency (1–4) |
+| **`DELETE`** | `/api/students/{studentId}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Remove skill from student |
+| **`GET`** | `/api/me` | 🔒 Bearer (`Student`) | Get authenticated student's own profile |
+| **`PUT`** | `/api/me` | 🔒 Bearer (`Student`) | Update authenticated student's first & last name |
+| **`GET`** | `/api/me/skills` | 🔒 Bearer (`Student`) | List authenticated student's assigned skills |

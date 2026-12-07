@@ -121,7 +121,7 @@ namespace StudentSkillManagement.Presentation.Controllers
 
         [HttpPut("{studentId:guid}/skills/{skillId:guid}")]
         [Authorize(Roles = RoleNames.Admin)]
-        public async Task<IActionResult> GetSkills(Guid studentId, Guid skillId, [FromBody] UpdateProficiencyRequest request, CancellationToken cancellationToken = default)
+        public async Task<IActionResult> UpdateSkillProficiency(Guid studentId, Guid skillId, [FromBody] UpdateProficiencyRequest request, CancellationToken cancellationToken = default)
         {
             var command = new UpdateProficiencyLevelCommand(studentId, skillId, request.Proficiency);
             

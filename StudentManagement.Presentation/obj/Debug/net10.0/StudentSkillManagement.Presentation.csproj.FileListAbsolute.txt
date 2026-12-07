@@ -538,3 +538,7 @@ C:\ITI\StudentManagementApp\StudentMnagementApp\StudentManagement.Presentation\b
 C:\ITI\StudentManagementApp\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\MediatR.Contracts.dll
 C:\ITI\StudentManagementApp\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\FluentValidation.dll
 C:\ITI\StudentManagementApp\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\FluentValidation.DependencyInjectionExtensions.dll
+D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\FluentValidation.dll
+D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\FluentValidation.DependencyInjectionExtensions.dll
+D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\MediatR.dll
+D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\MediatR.Contracts.dll

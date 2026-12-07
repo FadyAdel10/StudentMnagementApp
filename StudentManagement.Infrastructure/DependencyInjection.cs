@@ -43,7 +43,7 @@ namespace StudentSkillManagement.Infrastructure
 
             services.AddScoped<RoleSeeder>();
 
-            services.AddScoped<ITransaction, EfCoreTransaction>();
+            //services.AddScoped<ITransaction, EfCoreTransaction>();
             services.AddScoped<ITransactionManager, TransactionManager>();
 
 

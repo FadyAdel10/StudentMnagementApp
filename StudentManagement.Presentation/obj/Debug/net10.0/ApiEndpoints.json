@@ -52,6 +52,95 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "GetMyProfile",
+    "RelativePath": "api/me",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "UpdateMyProfile",
+    "RelativePath": "api/me",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "StudentSkillManagement.Presentation.Contracts.Students.UpdateMyStudentProfileRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "GetMySkills",
+    "RelativePath": "api/me/skills",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "AssignMySkill",
+    "RelativePath": "api/me/skills",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "StudentSkillManagement.Presentation.Contracts.StudentSkills.AssignMySkillRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "UpdateSkill",
+    "RelativePath": "api/me/skills/{skillId}",
+    "HttpMethod": "PUT",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "skillId",
+        "Type": "System.Guid",
+        "IsRequired": true
+      },
+      {
+        "Name": "request",
+        "Type": "StudentSkillManagement.Presentation.Contracts.StudentSkills.UpdateMySkillRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "StudentSkillManagement.Presentation.Controllers.MyProfileController",
+    "Method": "DeleteSkill",
+    "RelativePath": "api/me/skills/{skillId}",
+    "HttpMethod": "DELETE",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "skillId",
+        "Type": "System.Guid",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "StudentSkillManagement.Presentation.Controllers.SkillsController",
     "Method": "GetAll",
     "RelativePath": "api/Skills",
@@ -269,7 +358,7 @@
   },
   {
     "ContainingType": "StudentSkillManagement.Presentation.Controllers.StudentsController",
-    "Method": "GetSkills",
+    "Method": "UpdateSkillProficiency",
     "RelativePath": "api/Students/{studentId}/skills/{skillId}",
     "HttpMethod": "PUT",
     "IsController": true,
