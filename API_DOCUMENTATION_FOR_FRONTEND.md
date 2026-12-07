@@ -1,6 +1,6 @@
 # Student & Skill Management API Documentation for Frontend
 
-> **Generated / Updated**: December 6, 2026  
+> **Generated / Updated**: December 7, 2026  
 > **Backend Architecture**: ASP.NET Core Web API (.NET 10, Clean Architecture + CQRS + MediatR)  
 > **Server Base URL**:  
 > - HTTPS: `https://localhost:7044`  
@@ -19,7 +19,7 @@
 
 ### 1.2 Authentication & Role-Based Authorization (RBAC)
 - **Authentication system is live** under `/api/auth` (ASP.NET Core Identity + JWT Bearer Access Token + `HttpOnly` Cookie Refresh Token).
-- **Roles**: Two roles are seeded automatically on startup (`RoleSeeder`): `"Admin"` and `"Student"`.
+- **Roles**: Two roles are seeded automatically on startup ([`RoleSeeder.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/RoleSeeder.cs)): `"Admin"` and `"Student"` (along with a seeded default Admin user).
   - Users created via `POST /api/auth/register` are automatically assigned the **`Student`** role and linked to a newly created `Student` profile record (`Student.UserId`).
   - JWT access tokens include `ClaimTypes.NameIdentifier`, `ClaimTypes.Email`, `jti`, and `ClaimTypes.Role` claims.
 - **Endpoint Access Matrix**:
@@ -32,7 +32,7 @@
     - Returns `401 Unauthorized` if the Bearer token is missing, expired, or invalid.
     - Returns `403 Forbidden` if the authenticated user does not have the `Admin` role.
   - **`MyProfileController` (`/api/me`)**:
-    - Student self-service endpoints (`GET /api/me`, `PUT /api/me`, `GET /api/me/skills`).
+    - Student self-service endpoints (`GET /api/me`, `PUT /api/me`, `GET /api/me/skills`, `POST /api/me/skills`, `PUT /api/me/skills/{skillId}`, `DELETE /api/me/skills/{skillId}`).
     - All endpoints require authentication **and** the **`Student`** role (`[Authorize(Roles = "Student")]`).
     - Returns `401 Unauthorized` if unauthenticated, or `403 Forbidden` if the authenticated user does not have the `Student` role.
 
@@ -49,23 +49,58 @@
 - **Refresh Token Rotation**: Each call to `POST /api/auth/refresh` reads the `refreshToken` cookie, revokes the old token, issues a new access token in the JSON body, and sets a fresh rotated refresh token (with a new 7-day expiration) in the `Set-Cookie` response header.
 - **Reuse Detection / Revocation**: If an already-revoked refresh token is submitted, the server revokes the entire token family and returns `401 Unauthorized`.
 
-### 1.4 Validation & Error Responses
-- **Model / Data Annotation Validation** (`[ApiController]`): Invalid request bodies return `400 Bad Request` (ASP.NET Core `ValidationProblemDetails`).
-- **FluentValidation Pipeline** (`ValidationBehavior` + `GlobalExceptionMiddleware`):
-  - Currently active for `CreateStudentCommand` (`FirstName` max 50, `LastName` max 50, `Email` valid email).
-  - Returns `400 Bad Request`:
+### 1.4 Validation & Standardized Error Responses (`ProblemDetails`)
+- **Model / Data Annotation Validation** (`[ApiController]`): Invalid request bodies return `400 Bad Request` (`ValidationProblemDetails`).
+- **Global Exception Handling** ([`GlobalExceptionMiddleware.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Middleware/GlobalExceptionMiddleware.cs)):
+  All unhandled exceptions are converted into RFC 9110 / RFC 7807 `application/problem+json` responses with `status`, `title`, `type`, `instance`, and `traceId` (plus `errors` for validation failures, and `detail` for client-safe domain errors):
+  - **`400 Bad Request` (`ValidationException`)** — FluentValidation failures (`CreateStudentCommand`, `AssignMySkillCommand`, `UpdateMySkillCommand`, `DeleteMySkillCommand`):
     ```json
     {
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
       "title": "One or more validation errors occurred.",
       "status": 400,
+      "instance": "/api/students",
+      "traceId": "...",
       "errors": {
         "FirstName": ["'First Name' must not be empty."]
       }
     }
     ```
-- **Unhandled Exceptions** (`GlobalExceptionMiddleware`):
-  - Currently, `GlobalExceptionMiddleware` catches `ValidationException` (`400`) and all other `Exception`s (`500` with `{ "title": "An unexpected error occurred.", "status": 500 }`).
-  - ⚠️ **Important**: Handler-thrown `KeyNotFoundException` and `InvalidOperationException` (e.g., updating a missing/inactive student or skill, duplicate skill name, assigning an inactive skill) are not yet mapped to `404`/`400` in `GlobalExceptionMiddleware` and currently return `500 Internal Server Error` (except `GET` by ID / `/api/me` endpoints where handlers return `null`/`false` and controllers return `404 Not Found`).
+  - **`400 Bad Request` (`ArgumentException`, `ArgumentOutOfRangeException`, `BadHttpRequestException`)** — Domain argument/enum invariant violations:
+    ```json
+    {
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+      "title": "Invalid request.",
+      "status": 400,
+      "detail": "Email address is invalid. (Parameter 'email')",
+      "instance": "/api/students",
+      "traceId": "..."
+    }
+    ```
+  - **`401 Unauthorized` (`UnauthorizedAccessException`)** — Missing authenticated user claim (`ICurrentUser.UserId`).
+  - **`404 Not Found` (`KeyNotFoundException`)** — Missing student, skill, or student-skill assignment:
+    ```json
+    {
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+      "title": "Resource not found.",
+      "status": 404,
+      "detail": "Student not found.",
+      "instance": "/api/students/...",
+      "traceId": "..."
+    }
+    ```
+  - **`409 Conflict` (`InvalidOperationException`)** — Business state or uniqueness conflicts (e.g., duplicate skill name, already assigned skill, updating an inactive student/skill, assigning to/from an inactive student/skill):
+    ```json
+    {
+      "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+      "title": "Operation conflict.",
+      "status": 409,
+      "detail": "A skill with this name already exists.",
+      "instance": "/api/skills",
+      "traceId": "..."
+    }
+    ```
+  - **`500 Internal Server Error`** — Unexpected exceptions (`detail` is only included in `Development`).
 
 ### 1.5 Recommended Frontend Auth Workflow
 ```
@@ -319,8 +354,9 @@ Registers a new skill in the catalog.
 }
 ```
 - **Response Header**: `Location: /api/skills/{new-id}`
-- **Response `400 Bad Request`**: Data annotation validation error.
+- **Response `400 Bad Request`**: Data annotation or domain argument validation error.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
+- **Response `409 Conflict`**: Skill name already exists (`"A skill with this name already exists."`).
 
 ---
 
@@ -342,8 +378,10 @@ Updates an existing active skill's name and description.
 }
 ```
 - **Response `204 No Content`**: Update succeeded.
-- **Response `400 Bad Request`**: Data annotation validation error.
+- **Response `400 Bad Request`**: Data annotation or domain argument validation error.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
+- **Response `404 Not Found`**: Skill not found.
+- **Response `409 Conflict`**: Duplicate skill name or skill is inactive (`"An inactive skill cannot be updated"`).
 
 ---
 
@@ -365,6 +403,7 @@ Toggles skill status. Inactive skills cannot be newly assigned to students or up
 ```
 - **Response `204 No Content`**: Status changed successfully.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Missing/invalid token or caller is not an `Admin`.
+- **Response `404 Not Found`**: Skill not found.
 
 ---
 
@@ -472,7 +511,7 @@ Enrolls a new student. Initial status defaults to `true` (Active).
 }
 ```
 - **Response Header**: `Location: /api/students/{new-id}`
-- **Response `400 Bad Request`**: Data annotation or FluentValidation error.
+- **Response `400 Bad Request`**: Data annotation, FluentValidation, or domain argument error.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
 
 ---
@@ -495,8 +534,10 @@ Updates personal information for an active student.
 }
 ```
 - **Response `204 No Content`**: Profile updated successfully.
-- **Response `400 Bad Request`**: Request DTO validation failed.
+- **Response `400 Bad Request`**: Request DTO or domain argument validation failed.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
+- **Response `404 Not Found`**: Student not found.
+- **Response `409 Conflict`**: Student is inactive (`"An inactive student cannot update their profile."`).
 
 ---
 
@@ -517,6 +558,7 @@ Toggles a student between active and inactive.
 ```
 - **Response `204 No Content`**: Status changed successfully.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
+- **Response `404 Not Found`**: Student not found.
 
 ---
 
@@ -567,8 +609,10 @@ Assigns an active skill from the catalog to an active student with a chosen prof
 | `proficiency` | integer | **Yes** | `1`, `2`, `3`, `4` | `1`=Beginner, `2`=Intermediate, `3`=Advanced, `4`=Expert |
 
 - **Response `204 No Content`**: Assigned successfully.
-- **Response `400 Bad Request`**: Malformed JSON / invalid enum binding.
+- **Response `400 Bad Request`**: Malformed JSON / invalid enum or argument value.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
+- **Response `404 Not Found`**: Student or Skill not found.
+- **Response `409 Conflict`**: Student is inactive, Skill is inactive, or skill is already assigned.
 
 ---
 
@@ -590,8 +634,9 @@ Updates the proficiency level of an already assigned skill.
 }
 ```
 - **Response `204 No Content`**: Updated successfully.
-- **Response `400 Bad Request`**: Malformed JSON / invalid enum binding.
+- **Response `400 Bad Request`**: Malformed JSON / invalid enum or proficiency value.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
+- **Response `404 Not Found`**: Student not found or skill is not assigned to the student.
 
 ---
 
@@ -606,6 +651,7 @@ Removes an assigned skill from the student's profile.
   - `skillId` (GUID)
 - **Response `204 No Content`**: Removed successfully.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Admin` role.
+- **Response `404 Not Found`**: Skill is not assigned to the student.
 
 ---
 
@@ -629,12 +675,18 @@ Returns the authenticated student's own profile and assigned skills.
   "lastName": "Hassan",
   "email": "sara.hassan@example.com",
   "isActive": true,
-  "skills": []
+  "skills": [
+    {
+      "skillId": "e6f42b32-9cb7-4a0e-9472-88f55da2841f",
+      "skillName": "C# / .NET",
+      "proficiencyLevel": 3,
+      "proficiencyLevelName": "Advanced"
+    }
+  ]
 }
 ```
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
 - **Response `404 Not Found`**: No `Student` profile is linked to the authenticated user.
-- ⚠️ **Known Backend Bug**: [`GetMyProfileQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetMyProfile/GetMyProfileQueryHandler.cs#L44) currently passes `userId` instead of `student.Id` to `GetAllStudentSkills(...)`, so `skills` in `GET /api/me` returns `[]` until fixed. Use `GET /api/me/skills` in the meantime. Also, [`MyProfileController.GetMyProfile`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/MyProfileController.cs#L27) has an unused `Guid id` parameter exposed as an optional query parameter.
 
 ---
 
@@ -659,9 +711,10 @@ Updates the authenticated active student's first name and last name (email canno
 | `lastName` | string | **Yes** | 100 | Cannot be empty/whitespace |
 
 - **Response `204 No Content`**: Profile updated successfully.
-- **Response `400 Bad Request`**: Data annotation validation failed.
+- **Response `400 Bad Request`**: Data annotation or domain argument validation failed.
 - **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
 - **Response `404 Not Found`**: No `Student` profile is linked to the authenticated user.
+- **Response `409 Conflict`**: Student account is inactive (`"An inactive student cannot update their profile."`).
 
 ---
 
@@ -687,6 +740,73 @@ Returns the authenticated student's assigned skills and proficiency levels.
 
 ---
 
+### 6.4 Assign Skill to Myself
+Allows the authenticated active student to assign an active skill from the catalog to their own profile.
+
+- **Method**: `POST`
+- **URL**: `/api/me/skills`
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
+- **Request Body**:
+```json
+{
+  "skillId": "7b8d1e21-5a33-4f90-87ef-32b0d0a5127e",
+  "proficiency": 2
+}
+```
+| Field | Type | Required | Values | Notes |
+|---|---|---|---|---|
+| `skillId` | string (GUID) | **Yes** | Existing active skill ID | Validated via `AssignMySkillCommandValidator` (`NotEmpty`) |
+| `proficiency` | integer | **Yes** | `1`, `2`, `3`, `4` | Validated via `IsInEnum()` (`1`=Beginner .. `4`=Expert) |
+
+- **Response `204 No Content`**: Skill assigned successfully.
+- **Response `400 Bad Request`**: FluentValidation or JSON binding error.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+- **Response `404 Not Found`**: Student/Skill missing or inactive, or skill already assigned.
+
+---
+
+### 6.5 Update My Skill Proficiency
+Updates the proficiency level of one of the authenticated active student's assigned skills.
+
+- **Method**: `PUT`
+- **URL**: `/api/me/skills/{skillId}`
+- **Headers**:
+  - `Content-Type: application/json`
+  - `Authorization: Bearer <accessToken>`
+- **URL Parameters**: `skillId` (GUID)
+- **Request Body**:
+```json
+{
+  "proficiencyLevel": 3
+}
+```
+| Field | Type | Required | Values | Notes |
+|---|---|---|---|---|
+| `proficiencyLevel` | integer | **Yes** | `1`, `2`, `3`, `4` | Note: property name is `proficiencyLevel` (different from `/api/students/{id}/skills` which uses `proficiency`) |
+
+- **Response `204 No Content`**: Proficiency updated successfully.
+- **Response `400 Bad Request`**: FluentValidation (`UpdateMySkillCommandValidator`) or JSON binding error.
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+- **Response `404 Not Found`**: Student missing/inactive or skill not assigned to the student.
+
+---
+
+### 6.6 Remove Skill from Myself
+Removes an assigned skill from the authenticated active student's profile.
+
+- **Method**: `DELETE`
+- **URL**: `/api/me/skills/{skillId}`
+- **Headers**: `Authorization: Bearer <accessToken>`
+- **URL Parameters**: `skillId` (GUID)
+- **Response `204 No Content`**: Skill removed successfully.
+- **Response `400 Bad Request`**: FluentValidation error (`DeleteMySkillCommandValidator`).
+- **Response `401 Unauthorized` / `403 Forbidden`**: Bearer token missing/invalid or caller lacks `Student` role.
+- **Response `404 Not Found`**: Student missing/inactive or skill not assigned to the student.
+
+---
+
 ## 7. Summary Endpoint Cheat Sheet for Frontend
 
 | Method | Endpoint | Auth | Purpose |
@@ -709,6 +829,9 @@ Returns the authenticated student's assigned skills and proficiency levels.
 | **`POST`** | `/api/students/{studentId}/skills` | 🔒 Bearer (`Admin`) | Assign skill with proficiency (1–4) |
 | **`PUT`** | `/api/students/{studentId}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Update skill proficiency (1–4) |
 | **`DELETE`** | `/api/students/{studentId}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Remove skill from student |
-| **`GET`** | `/api/me` | 🔒 Bearer (`Student`) | Get authenticated student's own profile |
+| **`GET`** | `/api/me` | 🔒 Bearer (`Student`) | Get authenticated student's own profile & skills |
 | **`PUT`** | `/api/me` | 🔒 Bearer (`Student`) | Update authenticated student's first & last name |
 | **`GET`** | `/api/me/skills` | 🔒 Bearer (`Student`) | List authenticated student's assigned skills |
+| **`POST`** | `/api/me/skills` | 🔒 Bearer (`Student`) | Assign skill (`proficiency`: 1–4) to authenticated student |
+| **`PUT`** | `/api/me/skills/{skillId}` | 🔒 Bearer (`Student`) | Update authenticated student's skill (`proficiencyLevel`: 1–4) |
+| **`DELETE`** | `/api/me/skills/{skillId}` | 🔒 Bearer (`Student`) | Remove skill from authenticated student |

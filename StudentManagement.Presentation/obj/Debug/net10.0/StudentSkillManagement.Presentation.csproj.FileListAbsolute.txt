@@ -520,7 +520,6 @@ D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\D
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\staticwebassets.development.json
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\staticwebassets.build.endpoints.json
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\swae.build.ex.cache
-D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\StudentS.8F918CE3.Up2Date
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\StudentSkillManagement.Presentation.dll
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\refint\StudentSkillManagement.Presentation.dll
@@ -542,3 +541,4 @@ D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\D
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\FluentValidation.DependencyInjectionExtensions.dll
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\MediatR.dll
 D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\bin\Debug\net10.0\MediatR.Contracts.dll
+D:\Faculty\ITI\Military\StudentMnagementApp\StudentManagement.Presentation\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

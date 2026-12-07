@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Domain.Entities.StudentSkill;
 using System;
@@ -42,7 +42,7 @@ namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.Ass
             
             if(!skill.IsActive)
             {
-                throw new InvalidOperationException("Cannot assign students to an inactive student.");
+                throw new InvalidOperationException("Cannot assign an inactive skill to a student.");
             }
             if (await _studentSkillRepository.ExistsAsync(command.StudentId, command.SkillId, cancellationToken))
             {

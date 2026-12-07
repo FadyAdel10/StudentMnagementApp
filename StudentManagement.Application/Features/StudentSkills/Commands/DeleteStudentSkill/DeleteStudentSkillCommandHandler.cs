@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using StudentSkillManagement.Application.Abstractions.Persistence;
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,7 @@ namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.Del
 
             if(studentSkill == null)
             {
-                throw new InvalidOperationException("This skill is not assigned to that student.");
+                throw new KeyNotFoundException("This skill is not assigned to the student.");
             }
 
             _studentSkillRepository.Delete(studentSkill);

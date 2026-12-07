@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using StudentSkillManagement.Application.Features.Students;
 using System;
 using System.Collections.Generic;
@@ -10,9 +10,9 @@ namespace StudentSkillManagement.Application.Common.Validators
     {
         public CreateStudentCommandValidator()
         {
-            RuleFor(x => x.FirstName).NotEmpty().MaximumLength(50);
-            RuleFor(x => x.LastName).NotEmpty().MaximumLength(50);
-            RuleFor(x => x.Email).NotEmpty().EmailAddress();
+            RuleFor(x => x.FirstName).NotEmpty().MaximumLength(100);
+            RuleFor(x => x.LastName).NotEmpty().MaximumLength(100);
+            RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(255);
         }
     }
 }

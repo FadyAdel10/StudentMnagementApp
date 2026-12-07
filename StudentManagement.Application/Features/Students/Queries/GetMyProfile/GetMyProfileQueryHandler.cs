@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Application.Common.CurrentUser;
 using StudentSkillManagement.Application.Features.Students.Queries.GetStudentById;
@@ -31,7 +31,7 @@ namespace StudentSkillManagement.Application.Features.Students.Queries.GetMyProf
             CancellationToken cancellationToken)
         {
             var userId = _currentUser.UserId
-                ?? throw new InvalidOperationException(
+                ?? throw new UnauthorizedAccessException(
                     "Authenticated user ID could not be retrieved.");
 
             var student = await _studentRepository.GetByUserIdAsync(

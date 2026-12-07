@@ -9,13 +9,8 @@ using StudentSkillManagement.Presentation.Middleware;
 using StudentSkillManagement.Presentation.Services;
 using System.Security.Claims;
 
-// adjust validations for rest of project
-// To be done: Add global exception middlieware
-// test and handle authorization in all cases(done)
 
 var builder = WebApplication.CreateBuilder(args);
-
-
 
 // Add services to the container.
 

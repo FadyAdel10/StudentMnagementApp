@@ -1,7 +1,7 @@
 # Student & Skill Management System
 ## System Specification: Current State, MVP Scope & Future Roadmap
 
-> **Last Updated**: December 6, 2026  
+> **Last Updated**: December 7, 2026  
 > **Backend Architecture**: ASP.NET Core Web API (.NET 10, Clean Architecture + CQRS + MediatR Pipeline + EF Core + ASP.NET Core Identity)  
 > **Database**: SQL Server (`Server=.;Database=StudentSkillManagementDb`)  
 > **Security Model**: JWT Access Token (Bearer with Role claims) + `HttpOnly` Refresh Token (Cookie) + Role-Based Access Control (`Admin`, `Student`)  
@@ -15,14 +15,14 @@ flowchart LR
     M1["1. Core Backend CRUD<br/>(Students & Skills)"]
     M2["2. Student-Skill Relations<br/>(Proficiencies & Queries)"]
     M3["3. Security, Auth, RBAC & /api/me<br/>(Identity, JWT, Cookies, Self-Service)"]
-    M4["4. Middleware & Polish<br/>(Error Mapping, Bug Fixes, CORS)"]
+    M4["4. Middleware & Polish<br/>(ProblemDetails Mapping, CORS, Validators)"]
     M5["5. Frontend Client SPA<br/>(React / Angular / Vite)"]
     M6["6. End-to-End MVP Release<br/>(Testing & Integration)"]
 
     style M1 fill:#22c55e,stroke:#15803d,color:#fff
     style M2 fill:#22c55e,stroke:#15803d,color:#fff
     style M3 fill:#22c55e,stroke:#15803d,color:#fff
-    style M4 fill:#f59e0b,stroke:#d97706,color:#fff
+    style M4 fill:#22c55e,stroke:#15803d,color:#fff
     style M5 fill:#ef4444,stroke:#b91c1c,color:#fff
     style M6 fill:#64748b,stroke:#475569,color:#fff
 
@@ -30,54 +30,49 @@ flowchart LR
 ```
 
 ### Executive Status Summary
-- **Backend MVP Scope**: **~96% Completed**
-  - Core domain entities (`Student`, `Skill`, `StudentSkill`, `RefreshToken`), repositories, CQRS commands/queries, MediatR pipeline behaviors (`LoggingBehavior`, `ValidationBehavior`), `GlobalExceptionMiddleware`, Identity + JWT + Cookie-based Refresh Token rotation, `RoleSeeder`, transactional registration (`ITransactionManager`), `[Authorize(Roles = RoleNames.Admin)]` management endpoints, and `[Authorize(Roles = RoleNames.Student)]` self-service endpoints (`/api/me`) are all implemented.
-  - Remaining polish: fix the `userId` vs `student.Id` bug in `GetMyProfileQueryHandler`, map domain/handler exceptions (`KeyNotFoundException`, `InvalidOperationException`, `ArgumentException`) to HTTP `404`/`400` in `GlobalExceptionMiddleware`, align CORS origin & cookie settings for an external SPA, seed an initial Admin user, and expand FluentValidation coverage.
+- **Backend MVP Scope**: **~98% Completed**
+  - Core domain entities (`Student`, `Skill`, `StudentSkill`, `RefreshToken`), repositories, CQRS commands/queries, MediatR pipeline behaviors (`LoggingBehavior`, `ValidationBehavior`), RFC `ProblemDetails` `GlobalExceptionMiddleware` (`400`/`401`/`404`/`409`/`499`/`500`/`501`), Identity + JWT + Cookie-based Refresh Token rotation, `RoleSeeder` (roles + default Admin), transactional registration (`ITransactionManager`), `[Authorize(Roles = RoleNames.Admin)]` management endpoints, and full `[Authorize(Roles = RoleNames.Student)]` self-service endpoints (`/api/me` + `/api/me/skills` CRUD) are implemented.
+  - Remaining pre-frontend polish: move seeded Admin credentials out of hardcoded literals in `RoleSeeder`, align CORS origin & cookie settings for an external SPA, and expand FluentValidation coverage across remaining Admin commands.
 - **Frontend MVP Scope**: **0% (Ready to Begin)**
-  - Full Admin + Student self-service API contracts and cookie credential requirements are documented in [`API_DOCUMENTATION_FOR_FRONTEND.md`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/API_DOCUMENTATION_FOR_FRONTEND.md); client SPA is ready for setup.
-- **Overall MVP Progress**: **~50%** (Feature-complete backend API ready for final middleware polish and frontend integration).
+  - Full Admin + Student self-service API contracts and error `ProblemDetails` formats are documented in [`API_DOCUMENTATION_FOR_FRONTEND.md`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/API_DOCUMENTATION_FOR_FRONTEND.md); client SPA is ready for setup.
+- **Overall MVP Progress**: **~50%** (Backend MVP API and exception handling ready for frontend integration).
 
 ---
 
-## 2. Current Situation (As-Is State - Verified December 6, 2026)
+## 2. Current Situation (As-Is State - Verified December 7, 2026)
 
 ### 2.1 Backend State
 
 | Area | Status | Verified Implementation Details |
 |---|---|---|
 | **Architecture** | ✅ **Complete** | Clean Architecture (`Domain`, `Application`, `Infrastructure`, `Presentation`) targeting `net10.0`. CQRS with MediatR, pipeline behaviors, repository pattern with EF Core, [`TransactionManager`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Persistence/Transactions/TransactionManager.cs), and [`ICurrentUser`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/CurrentUser/ICurrentUser.cs) / [`CurrentUser`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Services/CurrentUser.cs). |
-| **Students Module (Admin)** | ✅ **100% Done** | - [`Student`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/Student/Student.cs) domain entity with validation and optional `UserId` link (`LinkToUser(userId)`).<br>- [`IStudentRepository`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Abstractions/Persistence/IStudentRepository.cs) includes `GetByUserIdAsync(userId)` alongside CRUD & search/filter.<br>- Query responses return [`StudentDetailsDto`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetStudentById/StudentDetailsDto.cs) **with assigned skills** and proficiency labels.<br>- `GetAll` includes search filtering (`searchTerm` on `FirstName`, `LastName`, `Email`) and status filtering (`isActive`).<br>- All [`StudentsController`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/StudentsController.cs) endpoints require `[Authorize]` and `[Authorize(Roles = RoleNames.Admin)]` (`UpdateSkillProficiency` method name cleaned up). |
-| **Student Self-Service (`/api/me`)** | 🟡 **Implemented (1 Bug)** | - [`MyProfileController`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/MyProfileController.cs) (`[Route("api/me")]`, `[Authorize(Roles = RoleNames.Student)]`) exposes:<br>  - `GET /api/me` ([`GetMyProfileQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetMyProfile/GetMyProfileQueryHandler.cs))<br>  - `PUT /api/me` ([`UpdateMyStudentProfileCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Commands/UpdateMyStudentProfile/UpdateMyStudentProfileCommandHandler.cs))<br>  - `GET /api/me/skills` ([`GetMySkillsQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Queries/GetMySkills/GetMySkillsQueryHandler.cs))<br>- Uses `ICurrentUser.UserId` + `GetByUserIdAsync(userId)` to resolve the authenticated student.<br>- Bug: `GetMyProfileQueryHandler` passes `userId` instead of `student.Id` when querying skills. |
+| **Students Module (Admin)** | ✅ **100% Done** | - [`Student`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/Student/Student.cs) domain entity with validation and optional `UserId` link (`LinkToUser(userId)`).<br>- [`IStudentRepository`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Abstractions/Persistence/IStudentRepository.cs) includes `GetByUserIdAsync(userId)` alongside CRUD & search/filter.<br>- Query responses return [`StudentDetailsDto`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetStudentById/StudentDetailsDto.cs) **with assigned skills** and proficiency labels.<br>- `GetAll` includes search filtering (`searchTerm` on `FirstName`, `LastName`, `Email`) and status filtering (`isActive`).<br>- All [`StudentsController`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/StudentsController.cs) endpoints require `[Authorize]` and `[Authorize(Roles = RoleNames.Admin)]`. |
+| **Student Self-Service (`/api/me`)** | ✅ **100% Done** | - [`MyProfileController`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/MyProfileController.cs) (`[Route("api/me")]`, `[Authorize(Roles = RoleNames.Student)]`) exposes:<br>  - `GET /api/me` ([`GetMyProfileQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetMyProfile/GetMyProfileQueryHandler.cs) — now queries `student.Id` for skills)<br>  - `PUT /api/me` ([`UpdateMyStudentProfileCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Commands/UpdateMyStudentProfile/UpdateMyStudentProfileCommandHandler.cs))<br>  - `GET /api/me/skills` ([`GetMySkillsQueryHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Queries/GetMySkills/GetMySkillsQueryHandler.cs))<br>  - `POST /api/me/skills` ([`AssignMySkillCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Commands/AssignMySkill/AssignMySkillCommandHandler.cs))<br>  - `PUT /api/me/skills/{skillId}` ([`UpdateMySkillCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Commands/UpdateMySkill/UpdateMySkillCommandHandler.cs))<br>  - `DELETE /api/me/skills/{skillId}` ([`DeleteMySkillCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Commands/DeleteMySkill/DeleteMySkillCommandHandler.cs))<br>- All self-service handlers resolve `ICurrentUser.UserId` (throwing `UnauthorizedAccessException` if missing) and look up the linked `Student` via `GetByUserIdAsync(userId)`. |
 | **Skills Module** | ✅ **100% Done** | - [`Skill`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/Skill/Skill.cs) domain entity (`SetName(name)` verified).<br>- [`SkillRepository`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Repositories/SkillRepository.cs) implemented.<br>- Full CQRS: Create, Update, Toggle Status, GetById, GetAll.<br>- [`SkillsController`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/SkillsController.cs): `GET` endpoints are public; `POST`, `PUT`, and `PATCH` require `[Authorize(Roles = RoleNames.Admin)]`. |
-| **Student-Skills Module** | ✅ **100% Done** | - [`StudentSkill`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/StudentSkill/StudentSkill.cs) entity and [`ProficiencyLevel`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/StudentSkill/ProficiencyLevel.cs) enum (`Beginner = 1`, `Intermediate = 2`, `Advanced = 3`, `Expert = 4`).<br>- CQRS commands: Assign skill, update proficiency level, remove skill.<br>- CQRS queries: Get all skills for a student (Admin) and Get my skills (Student). |
-| **Authentication, Identity & RBAC** | ✅ **Complete (Transactional + Roles)** | - ASP.NET Core Identity with [`ApplicationUser`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/ApplicationUser.cs) and [`RoleSeeder`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/RoleSeeder.cs) seeding `"Admin"` and `"Student"` on startup.<br>- [`RegisterCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Register/RegisterCommandHandler.cs) accepts `FirstName`, `LastName`, `Email`, `Password`, wraps Identity user creation + `Student` creation/linking + `RefreshToken` creation in `ITransactionManager`, and commits atomically.<br>- JWT Bearer authentication (60-minute access token, `ClockSkew = TimeSpan.Zero`) with `ClaimTypes.Role` claims.<br>- Refresh token rotation (7-day validity), SHA-256 hashing, token family revocation on reuse, and concurrency `RowVersion`.<br>- [`RefreshCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Refresh/RefreshCommandHandler.cs) returns `newRefreshToken.ExpiresAtUtc`.<br>- [`AuthController.Logout`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/AuthController.cs#L85-L114) reads `refreshToken` from cookies, revokes the token family, and deletes the cookie. |
+| **Student-Skills Module** | ✅ **100% Done** | - [`StudentSkill`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/StudentSkill/StudentSkill.cs) entity and [`ProficiencyLevel`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/StudentSkill/ProficiencyLevel.cs) enum (`Beginner = 1`, `Intermediate = 2`, `Advanced = 3`, `Expert = 4`).<br>- Admin CQRS commands: Assign skill, update proficiency level, remove skill (with aligned `KeyNotFoundException` and `InvalidOperationException` messages).<br>- Student self-service CQRS commands & query (`AssignMySkill`, `UpdateMySkill`, `DeleteMySkill`, `GetMySkills`). |
+| **Authentication, Identity & RBAC** | ✅ **Complete (Transactional + Seeded)** | - ASP.NET Core Identity with [`ApplicationUser`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/ApplicationUser.cs) and [`RoleSeeder`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/RoleSeeder.cs) seeding `"Admin"` and `"Student"` roles plus a default Admin account on startup.<br>- [`RegisterCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Register/RegisterCommandHandler.cs) accepts `FirstName`, `LastName`, `Email`, `Password`, wraps Identity user creation + `Student` creation/linking + `RefreshToken` creation in `ITransactionManager`, and commits atomically.<br>- JWT Bearer authentication (60-minute access token, `ClockSkew = TimeSpan.Zero`) with `ClaimTypes.Role` claims.<br>- Refresh token rotation (7-day validity), SHA-256 hashing, token family revocation on reuse, and concurrency `RowVersion`.<br>- [`RefreshCommandHandler`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Refresh/RefreshCommandHandler.cs) returns `newRefreshToken.ExpiresAtUtc`.<br>- [`AuthController.Logout`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/AuthController.cs#L85-L114) reads `refreshToken` from cookies, revokes the token family, and deletes the cookie. |
 | **MediatR Pipeline Behaviors** | ✅ **Complete** | - [`LoggingBehavior<,>`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Behaviors/LoggingBehavior.cs) logs incoming and handled requests.<br>- [`ValidationBehavior<,>`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Behaviors/ValidationBehavior.cs) executes FluentValidation validators before handlers. |
-| **Validation Pipeline** | 🟡 **Partial** | - Presentation DTOs (e.g. [`CreateStudentRequest`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/Students/CreateStudentRequest.cs), [`UpdateMyStudentProfileRequest`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/Students/UpdateMyStudentProfileRequest.cs)) use Data Annotations (`[Required]`, `[MaxLength]`, `[EmailAddress]`).<br>- FluentValidation currently has [`CreateStudentCommandValidator`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/CreateStudentCommandValidator.cs) only; other commands do not yet have FluentValidation validators. |
-| **Global Exception Handling** | 🟡 **Partial** | - [`GlobalExceptionMiddleware`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Middleware/GlobalExceptionMiddleware.cs) is implemented and registered in [`Program.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Program.cs#L108).<br>- Maps `FluentValidation.ValidationException` to `400 Bad Request` and generic `Exception` to `500 Internal Server Error`.<br>- Domain/handler exceptions (`KeyNotFoundException`, `InvalidOperationException`, `ArgumentException`) are not yet mapped to `404`/`400`. |
+| **Validation Pipeline** | 🟡 **Partial** | - Presentation DTOs use Data Annotations (`[Required]`, `[MaxLength]`, `[EmailAddress]`).<br>- FluentValidation validators cover [`CreateStudentCommandValidator`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/CreateStudentCommandValidator.cs), [`AssignMySkillCommandValidator`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/AssignMySkillCommandValidator.cs), [`UpdateMySkillCommandValidator`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/UpdateMySkillCommandValidator.cs), and [`DeleteMySkillCommandValidator`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/DeleteMySkillCommandValidator.cs). |
+| **Global Exception Handling** | ✅ **Complete (RFC ProblemDetails)** | - [`GlobalExceptionMiddleware`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Middleware/GlobalExceptionMiddleware.cs) registered in [`Program.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Program.cs#L108) writes `application/problem+json` responses with `traceId` and `instance`:<br>  - `ValidationException` -> `400 Bad Request` (`ValidationProblemDetails`)<br>  - `ArgumentException` / `ArgumentOutOfRangeException` / `BadHttpRequestException` -> `400 Bad Request`<br>  - `UnauthorizedAccessException` -> `401 Unauthorized`<br>  - `KeyNotFoundException` -> `404 Not Found`<br>  - `InvalidOperationException` -> `409 Conflict`<br>  - `OperationCanceledException` (client abort) -> `499`<br>  - `NotImplementedException` -> `501`, unhandled `Exception` -> `500` (environment-aware `detail`). |
 | **CORS Policy** | 🟡 **Configured (Localhost)** | - Policy `"FrontendPolicy"` registered in `Program.cs` with `.WithOrigins("http://localhost:5118")`, `.AllowAnyHeader()`, `.AllowAnyMethod()`, `.AllowCredentials()`. Needs external SPA dev origin(s) added when frontend starts. |
 | **Logging Configuration** | ✅ **Configured** | - `appsettings.json` sets `"Default": "Information"`, `"Microsoft.AspNetCore": "Warning"`; `appsettings.Development.json` elevates `"Microsoft.AspNetCore": "Information"`. |
 
 ---
 
-### 2.2 Identified Backend Issues & Technical Debt
+### 2.2 Remaining Backend Polish & Technical Debt
 
-1. **`GetMyProfileQueryHandler.cs` Wrong ID Passed for Skills (Bug)**:
-   - [`GetMyProfileQueryHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetMyProfile/GetMyProfileQueryHandler.cs#L44) calls `_studentSkillRepository.GetAllStudentSkills(userId, cancellationToken)` instead of `_studentSkillRepository.GetAllStudentSkills(student.Id, cancellationToken)`. Because `StudentSkills.StudentId` references `Student.Id` (not `AspNetUsers.Id`), `GET /api/me` always returns an empty `skills` list (unlike `GET /api/me/skills` in `GetMySkillsQueryHandler`, which correctly passes `student.Id`).
-2. **`MyProfileController.GetMyProfile` Unused Route/Query Parameter**:
-   - [`MyProfileController.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/MyProfileController.cs#L27) declares `GetMyProfile(Guid id, CancellationToken cancellationToken = default)`, which exposes an unused `id` query parameter in OpenAPI/Swagger even though `GetMyProfileQuery()` takes no arguments.
-3. **`GlobalExceptionMiddleware.cs` Domain Exception Mapping**:
-   - Currently catches only `ValidationException` (`400`) and `Exception` (`500`).
-   - Handlers throw `KeyNotFoundException` (missing student/skill), `InvalidOperationException` (duplicate skill, inactive student/skill, duplicate assignment), and `ArgumentException` / `ArgumentOutOfRangeException` (domain invariants). These currently fall through to `500 Internal Server Error` and should be mapped to `404 Not Found` and `400 Bad Request` / `409 Conflict` (`ProblemDetails`).
-4. **CORS Origin & Cookie Settings for External SPA**:
+1. **`RoleSeeder.cs` Admin Credentials & Ordering**:
+   - [`RoleSeeder.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Infrastructure/Identity/RoleSeeder.cs#L23-L44) currently checks/creates the hardcoded Admin user *before* creating the `Admin` and `Student` roles (if the database is fresh and the admin user doesn't exist yet, `AddToRoleAsync(adminUser, RoleNames.Admin)` could fail unless roles are seeded first!). Also, move default Admin credentials from source code into `IConfiguration` / UserSecrets (Development-only).
+2. **CORS Origin & Cookie Settings for External SPA**:
    - `Program.cs` only allows `http://localhost:5118`. Add the SPA dev origin (e.g., `http://localhost:5173`) to `.WithOrigins(...)`.
    - [`RefreshTokenCookieSettings.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/Authentication/RefreshTokenCookieSettings.cs) sets `Path = "/api/Auth"`, `Secure = false`, `SameSite = SameSiteMode.Lax`. Using `Path = "/"` avoids case-sensitive path mismatches (`/api/auth` vs `/api/Auth`), and cross-origin HTTPS deployments will need `SameSite = SameSiteMode.None` and `Secure = true`.
-5. **Admin Bootstrapping**:
-   - `RoleSeeder` seeds `Admin` and `Student` roles, and public `/api/auth/register` assigns `Student`, but there is currently no seeded default Admin user (via configuration/UserSecrets) to exercise Admin-protected endpoints out of the box.
-6. **Validation & Minor Code Consistency Items**:
-   - [`CreateStudentCommandValidator.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/CreateStudentCommandValidator.cs) caps `FirstName`/`LastName` at `50`, while `CreateStudentRequest` and EF `ApplicationDbContext` allow `100`. Other commands (such as `RegisterCommand`, `UpdateStudentProfileCommand`, `UpdateMyStudentProfileCommand`, `CreateSkillCommand`, `UpdateSkillCommand`) do not yet have FluentValidation validators.
-   - [`RegisterCommandHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Register/RegisterCommandHandler.cs#L58) returns generic `["error"]` if `LinkToUser` throws, and `Student.Create` / `SaveChangesAsync` exceptions are not caught into `RegisterResultDto` (though the transaction rolls back automatically on disposal).
-   - [`AssignSkillToStudentCommandHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Commands/AssignSkillToStudent/AssignSkillToStudentCommandHandler.cs#L45) error message typo when `!skill.IsActive`: `"Cannot assign students to an inactive student."` (should reference inactive skill).
-   - [`DeleteStudentSkillCommandHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/StudentSkills/Commands/DeleteStudentSkill/DeleteStudentSkillCommandHandler.cs#L24) throws `InvalidOperationException` instead of `KeyNotFoundException` when the skill assignment does not exist.
+3. **Validation & Contract Consistency**:
+   - [`CreateStudentCommandValidator.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Common/Validators/CreateStudentCommandValidator.cs) caps `FirstName`/`LastName` at `50`, while `CreateStudentRequest` and EF `ApplicationDbContext` allow `100`. Remaining commands (`RegisterCommand`, `UpdateStudentProfileCommand`, `UpdateMyStudentProfileCommand`, `CreateSkillCommand`, `UpdateSkillCommand`, `AssignSkillToStudentCommand`, `UpdateProficiencyLevelCommand`) do not yet have FluentValidation validators.
+   - [`UpdateMySkillRequest.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/StudentSkills/UpdateMySkillRequest.cs) uses `ProficiencyLevel` while [`AssignMySkillRequest.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/StudentSkills/AssignMySkillRequest.cs) and Admin endpoints use `Proficiency`. Unused [`DeleteMySkillRequest.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Contracts/StudentSkills/DeleteMySkillRequest.cs) is not referenced by `MyProfileController.DeleteSkill`.
+4. **Self-Service `/api/me/skills` Status Codes**:
+   - `AssignMySkillCommandHandler`, `UpdateMySkillCommandHandler`, and `DeleteMySkillCommandHandler` currently return `false` (mapped to `404 Not Found` in `MyProfileController`) for both missing records AND business conflicts (e.g., inactive student/skill or duplicate assignment). Consider throwing `KeyNotFoundException` / `InvalidOperationException` if finer `404` vs `409` distinction is desired on `/api/me/skills`.
+5. **Minor Code Quality Items**:
+   - [`RegisterCommandHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Authentication/Commands/Register/RegisterCommandHandler.cs#L58) returns generic `["error"]` if `LinkToUser` throws.
    - [`Skill.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Domain/Entities/Skill/Skill.cs#L52) `UpdateSkill` assigns `Description = description` directly without trimming whitespace like the `Skill` constructor does.
    - [`GetAllStudentsQueryHandler.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Application/Features/Students/Queries/GetAllStudents/GetAllStudentsQueryHandler.cs#L28-L38) loads each student's skills in a loop (N+1 query pattern; consider eager loading or batching in `StudentRepository` during optimization).
    - [`StudentsController.cs`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/Controllers/StudentsController.cs#L2-L3) has a duplicate `using MediatR;`, and [`TaskManagement.Presentation.http`](file:///d:/Faculty/ITI/Military/StudentMnagementApp/StudentManagement.Presentation/TaskManagement.Presentation.http) is a leftover template file.
@@ -100,8 +95,8 @@ flowchart LR
 |---|---|---|---|
 | **B-1.1** | Fix bug in `Skill.cs` (`SetName(name)`) | ✅ Done | `StudentManagement.Domain/Entities/Skill/Skill.cs` |
 | **B-1.2** | Enable CORS in `Program.cs` with `.AllowCredentials()` | ✅ Done | `StudentManagement.Presentation/Program.cs` |
-| **B-1.3** | Global Exception Handling Middleware (`ValidationException` -> 400, unhandled -> 500) | 🟡 Partial | `StudentManagement.Presentation/Middleware/GlobalExceptionMiddleware.cs` |
-| **B-1.3b** | Map `KeyNotFoundException` / `InvalidOperationException` / `ArgumentException` to 404/400 | ⏳ Pending | `GlobalExceptionMiddleware.cs` |
+| **B-1.3** | Global Exception Handling Middleware (`ValidationException` -> 400, unhandled -> 500) | ✅ Done | `StudentManagement.Presentation/Middleware/GlobalExceptionMiddleware.cs` |
+| **B-1.3b** | Map `KeyNotFoundException` (404), `UnauthorizedAccessException` (401), `InvalidOperationException` (409), `ArgumentException` (400) to `ProblemDetails` | ✅ Done | `GlobalExceptionMiddleware.cs` |
 | **B-1.4** | MediatR `LoggingBehavior` & `ValidationBehavior` | ✅ Done | `Application/Common/Behaviors/` |
 | **B-2.1** | `GET /api/skills` (List catalog skills — Public) | ✅ Done | `SkillsController.cs`, `GetAllSkillsQueryHandler.cs` |
 | **B-2.2** | `GET /api/skills/{id}` (Single skill details — Public) | ✅ Done | `SkillsController.cs`, `GetSkillByIdQueryHandler.cs` |
@@ -115,14 +110,15 @@ flowchart LR
 | **B-4.1** | Include assigned skills in `GET /api/students/{id}` response | ✅ Done | `GetStudentByIdQueryHandler.cs` |
 | **B-4.2** | Add `searchTerm` & `isActive` filters in `GET /api/students` | ✅ Done | `GetAllStudentsQueryHandler.cs`, `StudentRepository.cs` |
 | **B-5.1** | `ICurrentUser` / `CurrentUser` & `IStudentRepository.GetByUserIdAsync` | ✅ Done | `CurrentUser.cs`, `StudentRepository.cs` |
-| **B-5.2** | `GET /api/me` (Get own student profile — Student) | 🟡 Bug | `MyProfileController.cs`, `GetMyProfileQueryHandler.cs` (`userId` vs `student.Id`) |
+| **B-5.2** | `GET /api/me` (Get own student profile & skills — Student) | ✅ Done | `MyProfileController.cs`, `GetMyProfileQueryHandler.cs` |
 | **B-5.3** | `PUT /api/me` (Update own first/last name — Student) | ✅ Done | `MyProfileController.cs`, `UpdateMyStudentProfileCommandHandler.cs` |
 | **B-5.4** | `GET /api/me/skills` (Get own assigned skills — Student) | ✅ Done | `MyProfileController.cs`, `GetMySkillsQueryHandler.cs` |
+| **B-5.5** | `POST / PUT / DELETE /api/me/skills` (Self-manage own skills — Student) | ✅ Done | `MyProfileController.cs`, `AssignMySkill/`, `UpdateMySkill/`, `DeleteMySkill/` |
 | **B-Sec.1** | Transactional Registration (`POST /api/auth/register`) with linked `Student` & `Student` role | ✅ Done | `AuthController.cs`, `RegisterCommandHandler.cs` |
 | **B-Sec.2** | User Login (`POST /api/auth/login`) with Role claims & Cookie | ✅ Done | `AuthController.cs`, `LoginCommandHandler.cs` |
 | **B-Sec.3** | Cookie-based Refresh Token Rotation (`POST /api/auth/refresh`, fixed expiration) | ✅ Done | `AuthController.cs`, `RefreshCommandHandler.cs` |
 | **B-Sec.4** | Logout / Revoke Token & Delete Cookie (`POST /api/auth/logout`) | ✅ Done | `AuthController.cs`, `RevokeRefreshTokenCommandHandler.cs` |
-| **B-Sec.5** | Role Seeding (`Admin`, `Student`) & Role Authorization (`Admin` + `Student`) | ✅ Done | `RoleSeeder.cs`, `StudentsController.cs`, `SkillsController.cs`, `MyProfileController.cs` |
+| **B-Sec.5** | Role Seeding (`Admin`, `Student`), Admin Seeding & Role Authorization (`Admin` + `Student`) | ✅ Done | `RoleSeeder.cs`, `StudentsController.cs`, `SkillsController.cs`, `MyProfileController.cs` |
 
 ---
 
@@ -185,11 +181,11 @@ The frontend client will consume the backend API according to [`API_DOCUMENTATIO
 
 #### F-5: Student Self-Service Portal (`/me` — Student)
 - [ ] **My Profile Card** (`GET /api/me`):
-  - Display First Name, Last Name, Email, and Active status.
+  - Display First Name, Last Name, Email, Active status, and Skills.
 - [ ] **Edit My Profile Form** (`PUT /api/me`):
   - Update First Name and Last Name.
-- [ ] **My Skills Matrix** (`GET /api/me/skills`):
-  - Read-only view of assigned skills and proficiency levels.
+- [ ] **Manage My Skills** (`GET / POST / PUT / DELETE /api/me/skills`):
+  - View assigned skills, assign new catalog skills with proficiency, update proficiency, or remove skills.
 
 ---
 
@@ -215,9 +211,12 @@ The frontend client will consume the backend API according to [`API_DOCUMENTATIO
 | **POST** | `/api/students/{id}/skills` | 🔒 Bearer (`Admin`) | Assign skill to student (proficiency 1–4) | ✅ Live |
 | **PUT** | `/api/students/{id}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Update skill proficiency | ✅ Live |
 | **DELETE** | `/api/students/{id}/skills/{skillId}` | 🔒 Bearer (`Admin`) | Remove skill from student | ✅ Live |
-| **GET** | `/api/me` | 🔒 Bearer (`Student`) | Get authenticated student's own profile | 🟡 Bug (`skills` empty) |
+| **GET** | `/api/me` | 🔒 Bearer (`Student`) | Get authenticated student's own profile & skills | ✅ Live |
 | **PUT** | `/api/me` | 🔒 Bearer (`Student`) | Update authenticated student's first & last name | ✅ Live |
 | **GET** | `/api/me/skills` | 🔒 Bearer (`Student`) | Get authenticated student's assigned skills | ✅ Live |
+| **POST** | `/api/me/skills` | 🔒 Bearer (`Student`) | Assign skill to authenticated student | ✅ Live |
+| **PUT** | `/api/me/skills/{skillId}` | 🔒 Bearer (`Student`) | Update authenticated student's skill proficiency | ✅ Live |
+| **DELETE** | `/api/me/skills/{skillId}` | 🔒 Bearer (`Student`) | Remove skill from authenticated student | ✅ Live |
 
 ---
 
@@ -228,8 +227,8 @@ MVP (Phase 1) ─────────────────► Phase 2 (UX
 • Students & Skills CRUD (Done)  • Dashboard & Analytics           • Skill Matcher / Talent Search
 • Skill Assignment (Done)        • Pagination & Server Sorting     • Fine-Grained RBAC Policies
 • Auth, Cookies & RBAC (Done)    • Skill Categories (Tracks)       • Skill Endorsement Requests
-• Student Self-Service (/api/me) • Audit Logs (CreatedAt/By)       • Export to PDF / Excel CV
-• Exception Mapping & Bug Fixes  • Batch Operations                • Notification Webhooks
+• Student Self-Service (Done)    • Audit Logs (CreatedAt/By)       • Export to PDF / Excel CV
+• Global Exception Mapping (Done)• Batch Operations                • Notification Webhooks
 • Frontend Client SPA (Next)
 ```
 
@@ -248,7 +247,7 @@ MVP (Phase 1) ─────────────────► Phase 2 (UX
 1. **Talent Matcher / Skill Search (`/talent-matcher`)**:
    - Search students matching combinations of skills & minimum proficiency thresholds (e.g., `C# >= Advanced` AND `SQL Server >= Intermediate`).
 2. **Expanded Role-Based Access Control (RBAC)**:
-   - Seed initial Admin user, add `Instructor` role, and support skill endorsement workflows for `Student`-role users.
+   - Add `Instructor` role and skill endorsement/verification workflows.
 3. **Resume & CV Export**:
    - Export student skill profiles directly to PDF/Word.
 
@@ -256,14 +255,13 @@ MVP (Phase 1) ─────────────────► Phase 2 (UX
 
 ## 6. Immediate Next Steps / Action Items
 
-1. **Backend Polishing (Remaining ~4%)**:
-   - **Fix `GetMyProfileQueryHandler.cs`**: Pass `student.Id` instead of `userId` to `_studentSkillRepository.GetAllStudentSkills(...)`, and remove the unused `Guid id` parameter from `MyProfileController.GetMyProfile`.
-   - **Expand `GlobalExceptionMiddleware`**: Map `KeyNotFoundException` -> `404 Not Found`, `InvalidOperationException` / `ArgumentException` -> `400 Bad Request` (or `409 Conflict`) using `ProblemDetails`.
+1. **Final Backend Polish (~2%)**:
+   - **Reorder & Externalize `RoleSeeder`**: Seed `Admin` and `Student` roles *before* creating the default Admin user, and read Admin credentials from `IConfiguration` / UserSecrets.
    - **Update CORS & Cookie Path**: Add the frontend dev server origin to `Program.cs` (`FrontendPolicy`) and change `RefreshTokenCookieSettings` / `Logout` cookie `Path` from `"/api/Auth"` to `"/"`.
-   - **Validation Hardening & Admin Seeding**: Add FluentValidation validators for `RegisterCommand` and remaining commands, align `CreateStudentCommandValidator` max length (`50` vs `100`), and seed a default Admin account (via configuration/UserSecrets in Development).
+   - **Validation Hardening**: Add FluentValidation validators for `RegisterCommand` and remaining Admin commands, and align `CreateStudentCommandValidator` max length (`50` vs `100`).
 2. **Frontend Initialization (Immediate Priority)**:
    - Initialize the SPA project in a `client/` or `frontend/` directory (Vite + React / Angular).
-   - Configure Axios/Fetch instance with `withCredentials: true` to handle `HttpOnly` refresh token cookies.
-   - Implement Auth screens, Admin screens (Student Directory, Student Profile, Skill Catalog), and Student Self-Service screen (`/me`).
+   - Configure Axios/Fetch instance with `withCredentials: true` to handle `HttpOnly` refresh token cookies and parse RFC `ProblemDetails` responses.
+   - Implement Auth screens, Admin screens (Student Directory, Student Profile, Skill Catalog), and Student Self-Service screens (`/me`).
 3. **End-to-End Verification**:
-   - Verify complete user flows: Register (`Student` role + linked `Student`) -> Access `/api/me` & `/api/me/skills` -> Login as `Admin` -> Manage `/api/students` and `/api/skills` -> Expire Access Token -> Auto-refresh via Cookie -> Logout (Cookie cleared).
+   - Verify complete user flows: Register (`Student` role + linked `Student`) -> Access & manage `/api/me` and `/api/me/skills` -> Login as `Admin` -> Manage `/api/students` and `/api/skills` -> Verify `400`/`404`/`409` `ProblemDetails` error handling -> Expire Access Token -> Auto-refresh via Cookie -> Logout (Cookie cleared).

@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Application.Common.CurrentUser;
 using System;
@@ -27,7 +27,7 @@ namespace StudentSkillManagement.Application.Features.StudentSkills.Commands.Upd
         public async Task<bool> Handle(UpdateMySkillCommand request, CancellationToken cancellationToken)
         {
             var userId = _currentUser.UserId
-            ?? throw new InvalidOperationException("User ID not found.");
+            ?? throw new UnauthorizedAccessException("User ID not found.");
 
             var student = await _studentRepository.GetByUserIdAsync(
                 userId, cancellationToken);

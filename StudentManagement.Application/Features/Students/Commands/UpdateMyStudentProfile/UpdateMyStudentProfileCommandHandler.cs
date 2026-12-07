@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using StudentSkillManagement.Application.Abstractions.Persistence;
 using StudentSkillManagement.Application.Common.CurrentUser;
 using StudentSkillManagement.Domain.Entities.Student;
@@ -21,7 +21,7 @@ namespace StudentSkillManagement.Application.Features.Students.Commands.UpdateMy
         public async Task<bool> Handle(UpdateMyStudentProfileCommand command, CancellationToken cancellationToken)
         {
             var userId = _currentUser.UserId
-                ?? throw new InvalidOperationException(
+                ?? throw new UnauthorizedAccessException(
                     "Authenticated user ID could not be retrieved.");
 
             var student = await _studentRepository.GetByUserIdAsync(userId, cancellationToken);
